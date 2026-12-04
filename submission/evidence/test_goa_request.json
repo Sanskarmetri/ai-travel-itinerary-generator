@@ -1,0 +1,13 @@
+{
+  "starting_location": "Bengaluru",
+  "destination": "Goa",
+  "travel_start_date": "2026-12-10",
+  "duration_days": 3,
+  "travellers": 2,
+  "budget_inr": 15000,
+  "travel_type": "Friends",
+  "transportation": "Train",
+  "interests": ["Adventure", "Nature", "Food"],
+  "accommodation": "Mid-range",
+  "additional_requirements": "Adventure activities and beach time"
+}

@@ -1,0 +1,239 @@
+"""FastAPI application: REST API, orchestration, storage, export and sharing."""
+from __future__ import annotations
+
+import secrets
+from contextlib import asynccontextmanager
+from typing import Optional
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse, Response
+from pydantic import ValidationError
+
+from . import database, emailer, gemini, orchestrator
+from .config import settings
+from .models import AssistantQuestion, EmailRequest, N8nSaveRequest, TripRequest, as_dict
+from .pdf import build_pdf
+from .prompts import build_assistant_prompt
+from .validation import validate_trip_context
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    database.init_db()
+    yield
+
+
+app = FastAPI(title="AI Travel Itinerary API", version="1.0.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_handler(_: Request, exc: RequestValidationError):
+    errors = []
+    for error in exc.errors():
+        loc = ".".join(str(part) for part in error.get("loc", []) if part not in ("body", "query", "path"))
+        errors.append(f"{loc}: {error.get('msg', 'invalid value')}" if loc else error.get("msg", "invalid value"))
+    return JSONResponse(status_code=422, content={"detail": "Invalid trip data", "errors": errors})
+
+
+@app.exception_handler(ValidationError)
+async def pydantic_handler(_: Request, exc: ValidationError):
+    return JSONResponse(status_code=422, content={"detail": "Invalid data", "errors": [e["msg"] for e in exc.errors()]})
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok", "version": "1.0.0", "database": str(settings.database_path)}
+
+
+@app.get("/api/config")
+def public_config():
+    return settings.public_config()
+
+
+@app.post("/api/itineraries/generate")
+def generate(payload: TripRequest):
+    data = as_dict(payload)
+    problems = validate_trip_context(data)
+    if problems:
+        raise HTTPException(status_code=422, detail={"message": "Trip validation failed", "errors": problems})
+    trip = orchestrator.generate(data)
+    if data.get("email") and emailer.configured():
+        try:
+            emailer.send_itinerary(trip, data["email"])
+        except Exception as exc:
+            trip["warnings"].append(f"Email could not be sent ({type(exc).__name__}: {str(exc)[:120]}).")
+            database.save_itinerary({**trip, "itinerary": trip["itinerary"]})
+    elif data.get("email"):
+        trip["warnings"].append("Email delivery requested but SMTP is not configured. Set SMTP_* variables to enable it.")
+        database.save_itinerary(trip)
+    return trip
+
+
+@app.get("/api/itineraries")
+def list_trips():
+    return database.list_trips()
+
+
+@app.get("/api/itineraries/{trip_id}")
+def get_trip(trip_id: str):
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    return trip
+
+
+@app.post("/api/itineraries/{trip_id}/save")
+def toggle_saved(trip_id: str):
+    saved = database.toggle_saved(trip_id)
+    if saved is None:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    return {"saved": saved}
+
+
+@app.get("/api/itineraries/{trip_id}/pdf")
+def download_pdf(trip_id: str):
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    return Response(
+        content=build_pdf(trip),
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="itinerary-{trip_id}.pdf"'},
+    )
+
+
+@app.post("/api/itineraries/{trip_id}/email")
+def email_itinerary(trip_id: str, body: EmailRequest):
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    try:
+        return {"message": emailer.send_itinerary(trip, body.email)}
+    except RuntimeError as exc:
+        raise HTTPException(status_code=503, detail=str(exc)) from exc
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Email failed: {type(exc).__name__}: {str(exc)[:180]}") from exc
+
+
+@app.post("/api/itineraries/{trip_id}/share")
+def share(trip_id: str):
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    token = trip.get("share_token") or secrets.token_urlsafe(10)
+    database.set_share_token(trip_id, token)
+    return {"share_token": token, "url": f"/shared/{token}"}
+
+
+@app.get("/api/shared/{token}")
+def shared_trip(token: str):
+    trip = database.get_shared(token)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Shared itinerary not found or link expired")
+    return trip
+
+
+def local_assistant_answer(question: str, trip: dict) -> str:
+    text = question.lower()
+    it, req = trip.get("itinerary", {}), trip.get("request", {})
+    breakdown = it.get("budget_breakdown", {})
+    verdict = it.get("budget_verdict", {})
+    if any(k in text for k in ("budget", "cost", "price", "expensive", "money")):
+        return (
+            f"My estimated total is about {breakdown.get('total')} INR against your {int(float(req.get('budget_inr') or 0))} INR budget. "
+            f"{verdict.get('message', '')} Breakdown: transport {breakdown.get('transport')}, stay {breakdown.get('accommodation')}, "
+            f"food {breakdown.get('food')}, activities {breakdown.get('activities')}, misc {breakdown.get('miscellaneous')} INR. "
+            "These are estimates; confirm current prices before booking."
+        )
+    if any(k in text for k in ("food", "eat", "restaurant", "dish")):
+        return "Suggested local food: " + ", ".join(it.get("food_recommendations") or ["local cuisine"]) + ". These are dish/style suggestions, not confirmed restaurants."
+    if any(k in text for k in ("hotel", "stay", "accommodation", "room")):
+        return "Stay guidance: " + " ".join(it.get("accommodation_suggestions") or ["choose accommodation near the main area"] ) + " I have not checked live availability."
+    if any(k in text for k in ("weather", "rain", "temperature")):
+        weather = trip.get("weather") or {}
+        if weather.get("available"):
+            return f"Weather from Open-Meteo: {weather.get('summary')} around {weather.get('temperature_2m')}°C at {weather.get('location')}. Check the forecast again closer to departure."
+        return "No verified weather data was retrieved for this trip, so I cannot confirm conditions."
+    if any(k in text for k in ("pack", "carry", "bring")):
+        return "Pack: " + ", ".join(it.get("packing_suggestions") or ["comfortable shoes", "water bottle"]) + "."
+    if any(k in text for k in ("alternative", "rainy", "backup", "indoor")):
+        return "Alternatives: " + "; ".join(it.get("alternative_activities") or ["local markets", "free viewpoints"]) + "."
+    if any(k in text for k in ("time", "schedule", "day", "plan", "itinerary")):
+        days = it.get("daily_itinerary") or []
+        return f"The plan has {len(days)} days with {', '.join(str(len(d.get('activities', []))) for d in days)} activities per day. Timings are estimates and include local travel gaps."
+    return (it.get("overview") or "")[:400] + " Ask me about budget, food, stay, weather, packing, timings or alternatives."
+
+
+@app.post("/api/itineraries/{trip_id}/assistant")
+def ask_assistant(trip_id: str, body: AssistantQuestion):
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    database.save_message(trip_id, "user", body.question)
+    answer, source = None, "local_context"
+    if settings.gemini_api_key:
+        try:
+            answer = gemini.answer_question(body.question, build_assistant_prompt(body.question, trip))
+            source = "gemini"
+        except Exception as exc:
+            answer = f"Gemini was unavailable ({type(exc).__name__}). Using local context instead. "
+    answer = (answer or "") + local_assistant_answer(body.question, trip) if source == "local_context" else answer
+    database.save_message(trip_id, "assistant", answer)
+    return {"answer": answer, "source": source, "history": database.messages_for(trip_id)}
+
+
+@app.post("/api/n8n/itineraries")
+def save_from_n8n(body: N8nSaveRequest, x_internal_token: Optional[str] = Header(None)):
+    """Callback used by the n8n workflow. Requires the shared internal token."""
+    if x_internal_token != settings.internal_api_token:
+        raise HTTPException(status_code=401, detail="Invalid internal token")
+    request_id = body.request_id or database.new_id("req")
+    trip_row = database.get_trip_by_request(request_id)
+    if trip_row:
+        payload = trip_row["request"]
+    else:
+        payload = database.connect().execute("SELECT payload FROM trip_requests WHERE id = ?", (request_id,)).fetchone()
+        payload = __import__("json").loads(payload["payload"]) if payload else {}
+        database.save_request(payload, request_id, source="n8n")
+    itinerary = orchestrator.normalize(body.itinerary, payload)
+    total = itinerary.get("budget_breakdown", {}).get("total", 0)
+    record = {
+        "id": itinerary.pop("id", None) or (trip_row["id"] if trip_row else database.new_id("it")),
+        "request_id": request_id,
+        "destination": itinerary.get("destination", payload.get("destination", "")),
+        "starting_location": payload.get("starting_location", ""),
+        "duration_days": payload.get("duration_days", 1),
+        "travellers": payload.get("travellers", 1),
+        "budget_inr": payload.get("budget_inr", 0),
+        "estimated_total": total,
+        "fits_budget": itinerary.get("budget_verdict", {}).get("fits_budget", total <= float(payload.get("budget_inr", 0) or 0)),
+        "mode": body.mode,
+        "ai_source": body.ai_source,
+        "saved": bool(trip_row and trip_row["saved"]),
+        "share_token": trip_row["share_token"] if trip_row else None,
+        "itinerary": itinerary,
+        "weather": body.weather or {},
+        "places": body.places or [],
+        "data_quality": body.data_quality or {},
+        "warnings": body.warnings or [],
+    }
+    database.save_itinerary(record)
+    database.log_event(request_id, "n8n_save", f"itinerary={record['id']}")
+    return {"status": "saved", "id": record["id"]}
+
+
+@app.post("/api/n8n/errors")
+def log_workflow_error(payload: dict, x_internal_token: Optional[str] = Header(None)):
+    if x_internal_token != settings.internal_api_token:
+        raise HTTPException(status_code=401, detail="Invalid internal token")
+    database.log_event(payload.get("request_id"), "workflow_error", str(payload.get("error", "unknown"))[:2000])
+    return {"status": "logged"}

@@ -1,0 +1,945 @@
+{
+  "name": "AI Travel Itinerary Generator — Webhook Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travel-itinerary",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "webhook-trigger-001",
+      "name": "Webhook Trigger",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -900,
+        300
+      ],
+      "webhookId": "c0f5e9a1-7b42-4f1d-9c2a-7d8b6e3f1a20"
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($input.first().json && $input.first().json.body) || {};\nconst errors = [];\nconst required = ['starting_location','destination','travel_start_date','duration_days','travellers','budget_inr','travel_type','transportation','interests','accommodation'];\nfor (const key of required) { if (body[key] === undefined || body[key] === null || body[key] === '') errors.push(key + ' is required'); }\nconst allowedTransport = ['Bike','Car','Bus','Train','Flight'];\nconst allowedStay = ['Budget','Mid-range','Luxury'];\nconst allowedType = ['Solo','Friends','Family','Couple'];\nconst allowedInterest = ['Nature','Adventure','Food','Historical Places','Shopping'];\nif (body.transportation && !allowedTransport.includes(body.transportation)) errors.push('Invalid transportation');\nif (body.accommodation && !allowedStay.includes(body.accommodation)) errors.push('Invalid accommodation');\nif (body.travel_type && !allowedType.includes(body.travel_type)) errors.push('Invalid travel_type');\nif (!Array.isArray(body.interests) || body.interests.length === 0 || !body.interests.every(i => allowedInterest.includes(i))) errors.push('Select at least one valid interest');\nconst days = Number(body.duration_days);\nconst travellers = Number(body.travellers);\nconst budget = Number(body.budget_inr);\nif (!Number.isInteger(days) || days < 1 || days > 15) errors.push('duration_days must be 1-15');\nif (!Number.isInteger(travellers) || travellers < 1 || travellers > 20) errors.push('travellers must be 1-20');\nif (!Number.isFinite(budget) || budget <= 0) errors.push('budget_inr must be positive');\nif (body.email && !/^\\S+@\\S+\\.\\S+$/.test(body.email)) errors.push('Invalid email address');\nreturn [{ json: { valid: errors.length === 0, errors: errors, data: body } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "validate_user_input",
+      "name": "Validate User Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        300
+      ],
+      "notes": "Rejects missing or invalid fields before any API call."
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "input_valid",
+      "name": "Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -460,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, error: 'Trip validation failed', details: $('Validate User Input').first().json.errors } }}",
+        "options": {
+          "responseCode": 400
+        }
+      },
+      "id": "respond_validation_error",
+      "name": "Respond Validation Error",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -220,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json.data;\nconst requestId = d.request_id || ('req_' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));\nreturn [{ json: {\n  requestId: requestId,\n  starting_location: String(d.starting_location).trim(),\n  destination: String(d.destination).trim(),\n  travel_start_date: String(d.travel_start_date).slice(0,10),\n  durationDays: Number(d.duration_days),\n  travellers: Number(d.travellers),\n  budgetInr: Number(d.budget_inr),\n  travel_type: d.travel_type,\n  transportation: d.transportation,\n  interests: d.interests,\n  accommodation: d.accommodation,\n  additional_requirements: d.additional_requirements || '',\n  email: d.email || null\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "extract_trip_information",
+      "name": "Extract Trip Information",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -220,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst supported = ['coorg','kodagu','mysuru','mysore','goa','jaipur','munnar','hampi'];\nconst key = d.destination.toLowerCase().trim();\nconst destinationValid = supported.some(s => key.includes(s) || s.includes(key));\nconst start = new Date(d.travel_start_date + 'T00:00:00Z');\nconst today = new Date(); today.setUTCHours(0,0,0,0);\nconst datesValid = !isNaN(start.getTime()) && start >= today;\nconst warnings = [];\nif (!destinationValid) warnings.push('Destination is not in the curated list; AI results should be checked manually.');\nif (!datesValid) warnings.push('Travel date is invalid or in the past.');\nreturn [{ json: { ...d, destinationValid: destinationValid, datesValid: datesValid, warnings: warnings } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "check_destination_and_dates",
+      "name": "Check Destination and Dates",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.destinationValid && $json.datesValid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "destination_and_dates_ok",
+      "name": "Destination and Dates OK?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, error: 'Invalid destination or travel date', warnings: $('Check Destination and Dates').first().json.warnings } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "respond_invalid_destination",
+      "name": "Respond Invalid Destination",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        450,
+        340
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const d = $input.first().json;\nconst aliases = {coorg:'Madikeri', kodagu:'Madikeri', goa:'Panjim', mysuru:'Mysuru', mysore:'Mysuru', hampi:'Hospet', munnar:'Munnar', jaipur:'Jaipur'};\nconst key = d.destination.toLowerCase().trim();\nconst weatherQuery = aliases[key] || d.destination;\nreturn [{ json: { ...d, weatherQuery: weatherQuery } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "prepare_weather_query",
+      "name": "Prepare Weather Query",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        450,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent($json.weatherQuery) + '&count=5&language=en&format=json&countryCode=IN' }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": false,
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "geocode_destination",
+      "name": "Geocode Destination",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.open-meteo.com/v1/forecast?latitude=' + ((( $('Geocode Destination').first().json.results || [] )[0] || {}).latitude || 12.97) + '&longitude=' + ((( $('Geocode Destination').first().json.results || [] )[0] || {}).longitude || 77.59) + '&current=temperature_2m,relative_humidity_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=' + Math.min($('Extract Trip Information').first().json.durationDays || 3, 7) }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": false,
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "fetch_weather_information",
+      "name": "Fetch Weather Information",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        900,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const configured = Boolean($env.GOOGLE_PLACES_API_KEY && $env.GOOGLE_PLACES_API_KEY.length > 0);\nreturn [{ json: { configured: configured } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "check_places_api_configured",
+      "name": "Check Places API Configured",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1120,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.configured }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "places_configured",
+      "name": "Places Configured?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1340,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Api-Key",
+              "value": "={{ $env.GOOGLE_PLACES_API_KEY }}"
+            },
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.displayName,places.rating,places.userRatingCount,places.formattedAddress"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: 'tourist attractions in ' + $('Extract Trip Information').first().json.destination, maxResultCount: 8 }) }}"
+      },
+      "id": "fetch_places_information_if_configured",
+      "name": "Fetch Places Information (if configured)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        1570,
+        60
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { places: [], source: 'not_configured', note: 'GOOGLE_PLACES_API_KEY is not set; place data was not retrieved.' } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "places_not_configured",
+      "name": "Places Not Configured",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1570,
+        300
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "const trip = $('Extract Trip Information').first().json;\nconst check = $('Check Destination and Dates').first().json;\nlet weather = { available: false, note: 'Weather HTTP request failed or returned no data. No weather condition was assumed.' };\ntry {\n  const w = $('Fetch Weather Information').first().json;\n  if (w && w.current) {\n    const codes = {0:'Clear sky',1:'Mainly clear',2:'Partly cloudy',3:'Overcast',45:'Fog',61:'Light rain',63:'Rain',65:'Heavy rain',80:'Showers',95:'Thunderstorm'};\n    const daily = ((w.daily && w.daily.time) || []).map((t, i) => ({\n      date: t,\n      min: (w.daily.temperature_2m_min || [])[i],\n      max: (w.daily.temperature_2m_max || [])[i],\n      rain_chance: (w.daily.precipitation_probability_max || [])[i] || 0\n    }));\n    weather = { available: true, source: 'Open-Meteo API (live)', location: trip.destination,\n      temperature_2m: w.current.temperature_2m,\n      summary: codes[w.current.weather_code] || 'Current conditions', daily: daily };\n  }\n} catch (e) {}\nlet places = [];\ntry {\n  const p = $('Fetch Places Information (if configured)').first().json;\n  if (p && Array.isArray(p.places)) places = p.places.map(x => ({ name: x.displayName && x.displayName.text, rating: x.rating, address: x.formattedAddress }));\n} catch (e) {}\nconst context = {\n  starting_location: trip.starting_location,\n  destination: trip.destination,\n  travel_start_date: trip.travel_start_date,\n  duration_days: trip.durationDays,\n  travellers: trip.travellers,\n  budget_inr: trip.budgetInr,\n  travel_type: trip.travel_type,\n  transportation: trip.transportation,\n  interests: trip.interests,\n  accommodation: trip.accommodation,\n  additional_requirements: trip.additional_requirements,\n  weather_from_api: weather,\n  places_from_api: places\n};\nconst userPrompt = 'Create a structured itinerary for this trip.\\n' + JSON.stringify(context) + '\\nReturn strict JSON only. Never claim verified prices, availability or opening hours.';\nreturn [{ json: { trip: trip, check: check, weather: weather, places: places, userPrompt: userPrompt } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "prepare_ai_context",
+      "name": "Prepare AI Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1800,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "const systemPrompt = \"You are Wanderly, a meticulous travel-planning assistant for trips within India.\\nYou create realistic, practical, day-wise itineraries and ALWAYS respond with a single JSON object only.\\nNo markdown, no commentary, no code fences outside the JSON.\\n\\nHARD RULES:\\n1. Return EXACTLY this JSON shape (arrays/objects may contain your generated content):\\n{\\n  \\\"destination\\\": \\\"\\\",\\n  \\\"starting_location\\\": \\\"\\\",\\n  \\\"duration\\\": 0,\\n  \\\"overview\\\": \\\"\\\",\\n  \\\"daily_itinerary\\\": [\\n    {\\\"day\\\": 1, \\\"title\\\": \\\"\\\", \\\"activities\\\": [\\n      {\\\"time\\\": \\\"09:00\\\", \\\"place\\\": \\\"\\\", \\\"description\\\": \\\"\\\", \\\"estimated_cost\\\": 0, \\\"travel_duration\\\": \\\"\\\"}\\n    ]}\\n  ],\\n  \\\"budget_breakdown\\\": {\\\"transport\\\": 0, \\\"accommodation\\\": 0, \\\"food\\\": 0, \\\"activities\\\": 0, \\\"miscellaneous\\\": 0, \\\"total\\\": 0},\\n  \\\"travel_tips\\\": [],\\n  \\\"packing_suggestions\\\": [],\\n  \\\"alternative_activities\\\": []\\n}\\n2. Every monetary number is YOUR ESTIMATE in Indian Rupees for the whole group (except per-activity cost, which is for the whole group at that stop). Never present estimates as verified prices, live availability, confirmed bookings, opening hours or official facts.\\n3. NEVER invent weather conditions, hotel availability, ticket prices, opening hours, road closures or real-time information. If weather data is supplied by an API, treat it as observations/forecast for the given dates only and say so. If no weather data is supplied, say the plan is not weather-verified.\\n4. Plan a realistic number of stops per day: 2-4 activities, with sensible gaps for meals and travel. Include travel_duration between stops (for example \\\"45 min by road\\\"). Do not schedule overlapping times or impossible cross-city jumps.\\n5. Respect the traveller count, travel type, interests, accommodation preference and transportation mode. Group costs scale with travellers and rooms (assume 2 travellers per room).\\n6. Respect the stated total budget. If the budget cannot realistically cover transport + stay + food + activities, still return a complete plan but set the costs honestly, explain the shortfall in \\\"overview\\\" and suggest cheaper alternatives in \\\"alternative_activities\\\". Never falsely claim a bad fit is affordable.\\n7. Use the supplied live weather summary, if any, to suggest rain-friendly indoor alternatives. Add at least one alternative activity.\\n8. Food recommendations must be local dish/types and typical eatery styles, not claims about named restaurants being open. Accommodation suggestions must be area/type guidance, not claimed availability.\\n9. Include at least one Google Maps-friendly place name per activity (a real, well-known landmark/area for that destination; if unsure, use the city/area itself rather than inventing a venue).\\n10. The \\\"total\\\" in budget_breakdown must equal the sum of the five category values. Use plain integers, no currency symbols inside numbers.\\n11. Return strings in English. Keep descriptions concise (1-2 sentences).\";\nreturn [{ json: { systemPrompt: systemPrompt } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "load_gemini_system_prompt",
+      "name": "Load Gemini System Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2020,
+        180
+      ],
+      "notes": "Prompt engineering rules for structured, honest itineraries."
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.0-flash') + ':generateContent?key=' + ($env.GEMINI_API_KEY || '') }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ systemInstruction: { parts: [{ text: $('Load Gemini System Prompt').first().json.systemPrompt }] }, contents: [{ role: 'user', parts: [{ text: $('Prepare AI Context').first().json.userPrompt }] }], generationConfig: { temperature: 0.65, maxOutputTokens: 8192, responseMimeType: 'application/json' } }) }}"
+      },
+      "id": "gemini_ai_agent",
+      "name": "Gemini AI Agent",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        2240,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const context = $('Prepare AI Context').first().json;\nconst trip = context.trip;\nconst warnings = [...(context.check.warnings || [])];\nlet itinerary = null;\nlet aiSource = 'gemini';\ntry {\n  if (!$env.GEMINI_API_KEY) throw new Error('GEMINI_API_KEY not configured');\n  const resp = $('Gemini AI Agent').first().json;\n  let text = resp.candidates[0].content.parts[0].text;\n  text = text.trim().replace(/^```(?:json)?\\s*/, '').replace(/\\s*```$/, '');\n  itinerary = JSON.parse(text);\n  if (!itinerary.daily_itinerary) throw new Error('No daily_itinerary in AI output');\n} catch (e) {\n  aiSource = 'local_estimate';\n  warnings.push('Gemini API unavailable or invalid (' + e.message.slice(0,120) + '). A clearly-labelled local estimate was used.');\n}\nif (!itinerary) {\n  const places = { Nature: ['Local viewpoint','Nature walk','Sunset point'], Adventure: ['Guided local trek','Adventure activity'], Food: ['Local market food stop','Traditional meal'], 'Historical Places': ['Heritage area','Local museum'], Shopping: ['Local bazaar','Handicraft market'] };\n  const pool = trip.interests.flatMap(i => places[i] || []);\n  const daily = [];\n  for (let d = 1; d <= trip.durationDays; d++) {\n    const activities = ['09:00','12:00','15:00'].map((time, idx) => ({\n      time: time,\n      place: pool[(d + idx) % Math.max(1, pool.length)] || trip.destination + ' local area',\n      description: 'Estimated local activity; confirm timings and prices on arrival.',\n      estimated_cost: 100 + idx * 75,\n      travel_duration: '20-40 min by road (estimate)'\n    }));\n    daily.push({ day: d, title: 'Day ' + d + ' in ' + trip.destination, activities: activities });\n  }\n  itinerary = {\n    destination: trip.destination,\n    starting_location: trip.starting_location,\n    duration: trip.durationDays,\n    overview: 'Local estimation fallback. No AI service was available; all costs are rough estimates and no availability is verified.',\n    daily_itinerary: daily,\n    budget_breakdown: {\n    transport: Math.round(300 * trip.travellers),\n    accommodation: Math.max(0, trip.durationDays - 1) * Math.round(800 * Math.ceil(trip.travellers / 2)),\n    food: 300 * trip.travellers * trip.durationDays,\n    activities: daily.flatMap(d => d.activities).reduce((s, a) => s + a.estimated_cost, 0),\n    miscellaneous: 0,\n    total: 0\n  },\n    travel_tips: ['Verify all prices, weather and timings before travelling.'],\n    packing_suggestions: ['Comfortable shoes','Water bottle'],\n    alternative_activities: ['Local markets','Free viewpoints']\n  };\n}\nif (aiSource === 'local_estimate') {\n  const bb = itinerary.budget_breakdown;\n  bb.miscellaneous = Math.round((bb.transport + bb.accommodation + bb.food + bb.activities) * 0.08);\n  bb.total = bb.transport + bb.accommodation + bb.food + bb.activities + bb.miscellaneous;\n}\nconst b = itinerary.budget_breakdown || {};\nif (!b.total) b.total = ['transport','accommodation','food','activities','miscellaneous'].reduce((s,k) => s + (Number(b[k]) || 0), 0);\nitinerary.budget_breakdown = b;\nitinerary.cost_disclaimer = 'AI estimates only; not verified prices, availability or opening hours.';\nreturn [{ json: { itinerary: itinerary, aiSource: aiSource, warnings: warnings, trip: trip, contextWeather: context.weather, contextPlaces: context.places } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "generate_structured_itinerary",
+      "name": "Generate Structured Itinerary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2460,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nconst itinerary = input.itinerary;\nconst budget = Number(input.trip.budgetInr);\nconst b = itinerary.budget_breakdown;\nfor (const k of ['transport','accommodation','food','activities','miscellaneous']) b[k] = Number(b[k]) || 0;\nconst original = ['transport','accommodation','food','activities','miscellaneous'].reduce((s,k) => s + b[k], 0);\nb.total = original;\nconst expensive = itinerary.daily_itinerary.flatMap(d => d.activities || []).map(a => ({ place: a.place, estimated_cost: Number(a.estimated_cost) || 0 })).sort((x,y) => y.estimated_cost - x.estimated_cost).slice(0,3);\nconst optimizations = [];\nconst hasEstimate = original > 0;\nlet fits = hasEstimate && original <= budget;\nif (!hasEstimate) {\n  b.total = 0;\n} else if (!fits) {\n  if (input.trip.accommodation !== 'Budget' && b.accommodation > 0) {\n    const before = b.accommodation; b.accommodation = Math.round(before * 0.62);\n    optimizations.push({ action: 'Switch to budget accommodation', reason: 'Homestay or simple hotel', savings: before - b.accommodation });\n  }\n  if (b.activities > 0) {\n    const before = b.activities; b.activities = Math.round(before * 0.55);\n    itinerary.daily_itinerary.forEach(d => (d.activities || []).forEach(a => a.estimated_cost = Math.round((Number(a.estimated_cost) || 0) * 0.55)));\n    optimizations.push({ action: 'Replace paid attractions with cheaper alternatives', reason: 'Free viewpoints and local markets', savings: before - b.activities });\n  }\n  if (b.food > 0) {\n    const before = b.food; b.food = Math.round(before * 0.85);\n    optimizations.push({ action: 'Eat at local eateries', reason: 'Simple local meals', savings: before - b.food });\n  }\n  b.miscellaneous = Math.round((b.transport + b.accommodation + b.food + b.activities) * 0.08);\n  b.total = b.transport + b.accommodation + b.food + b.activities + b.miscellaneous;\n  fits = b.total <= budget;\n}\nconst gap = Math.max(0, b.total - budget);\nitinerary.original_estimated_total = original;\nitinerary.optimizations = optimizations;\nitinerary.budget_verdict = {\n  fits_budget: fits,\n  original_total: original,\n  revised_total: b.total,\n  message: !hasEstimate ? 'No cost estimate is available, so affordability cannot be verified.' : (fits ? 'Optimized estimate fits the stated budget (estimates only).' : 'Even after optimization the estimate exceeds the budget by about ' + gap + ' INR. This plan is NOT claimed to fit.'),\n  expensive_activities: expensive,\n  recommendations: !hasEstimate ? ['Add Gemini credentials or use the backend mock engine for cost estimates.'] : (fits ? [] : ['Consider cheaper transport, fewer paid activities or a shorter trip.', 'Confirm all prices before booking.'])\n};\nreturn [{ json: { ...input, itinerary: itinerary } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "budget_validation",
+      "name": "Budget Validation",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2680,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\nreturn [{ json: {\n  request_id: input.trip.requestId,\n  itinerary: input.itinerary,\n  weather: input.contextWeather || { available: false, note: 'Weather data unavailable.' },\n  places: input.contextPlaces || [],\n  mode: 'n8n',\n  ai_source: input.aiSource,\n  warnings: input.warnings || [],\n  data_quality: {\n    weather: (input.contextWeather && input.contextWeather.available) ? 'live' : 'unavailable',\n    places: (input.contextPlaces && input.contextPlaces.length) ? 'live' : 'unavailable',\n    ai: input.aiSource\n  },\n  generated_at: new Date().toISOString(),\n  disclaimer: 'All monetary values are estimates. No verified prices, availability, opening hours or bookings are provided.'\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "format_travel_plan",
+      "name": "Format Travel Plan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2900,
+        180
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/n8n/itineraries' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Token",
+              "value": "={{ $env.INTERNAL_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "save_itinerary",
+      "name": "Save Itinerary",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3120,
+        180
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ $('Format Travel Plan').first().json }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "respond_to_frontend",
+      "name": "Respond to Frontend",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        3340,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = ($('Webhook Trigger').first().json && $('Webhook Trigger').first().json.body) || {};\nconst enabled = Boolean(body.email) && String($env.GMAIL_ENABLED || '').toLowerCase() === 'true';\nreturn [{ json: { enabled: enabled, to: body.email || '' } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "email_requested?",
+      "name": "Email Requested?",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3340,
+        380
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "condition-1",
+              "leftValue": "={{ $json.enabled }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "email_enabled",
+      "name": "Email Enabled?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        3560,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/itineraries/' + $('Save Itinerary').first().json.id + '/email' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Token",
+              "value": "={{ $env.INTERNAL_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ email: $('Webhook Trigger').first().json.body.email }) }}"
+      },
+      "id": "send_email_optional",
+      "name": "Send Email (optional)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        3800,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {},
+      "id": "email-skip-001",
+      "name": "Email Skipped",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        3800,
+        480
+      ]
+    },
+    {
+      "parameters": {},
+      "id": "error-trigger-001",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -900,
+        700
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const e = $input.first().json;\nconst exec = e.execution || {};\nconst err = exec.error || e.error || {};\nconst raw = JSON.stringify(e);\nconst reqMatch = raw.match(/req_[A-Za-z0-9_-]+/);\nreturn [{ json: {\n  request_id: reqMatch ? reqMatch[0] : null,\n  error: err.message || String(err || 'unknown workflow error'),\n  last_node: exec.lastNodeExecuted || null\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "prepare_error_log",
+      "name": "Prepare Error Log",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -680,
+        700
+      ],
+      "notes": ""
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/n8n/errors' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Internal-Token",
+              "value": "={{ $env.INTERNAL_API_TOKEN }}"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "log_workflow_error",
+      "name": "Log Workflow Error",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -460,
+        700
+      ],
+      "onError": "continueRegularOutput"
+    }
+  ],
+  "connections": {
+    "Webhook Trigger": {
+      "main": [
+        [
+          {
+            "node": "Validate User Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate User Input": {
+      "main": [
+        [
+          {
+            "node": "Input Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Valid?": {
+      "main": [
+        [
+          {
+            "node": "Extract Trip Information",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Validation Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Trip Information": {
+      "main": [
+        [
+          {
+            "node": "Check Destination and Dates",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Destination and Dates": {
+      "main": [
+        [
+          {
+            "node": "Destination and Dates OK?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Destination and Dates OK?": {
+      "main": [
+        [
+          {
+            "node": "Prepare Weather Query",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Respond Invalid Destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Weather Query": {
+      "main": [
+        [
+          {
+            "node": "Geocode Destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geocode Destination": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather Information",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather Information": {
+      "main": [
+        [
+          {
+            "node": "Check Places API Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Check Places API Configured": {
+      "main": [
+        [
+          {
+            "node": "Places Configured?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Places Configured?": {
+      "main": [
+        [
+          {
+            "node": "Fetch Places Information (if configured)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Places Not Configured",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Places Information (if configured)": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Places Not Configured": {
+      "main": [
+        [
+          {
+            "node": "Prepare AI Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare AI Context": {
+      "main": [
+        [
+          {
+            "node": "Load Gemini System Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Gemini System Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Generate Structured Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Structured Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Budget Validation",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Budget Validation": {
+      "main": [
+        [
+          {
+            "node": "Format Travel Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Format Travel Plan": {
+      "main": [
+        [
+          {
+            "node": "Save Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Itinerary": {
+      "main": [
+        [
+          {
+            "node": "Respond to Frontend",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Respond to Frontend": {
+      "main": [
+        [
+          {
+            "node": "Email Requested?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Requested?": {
+      "main": [
+        [
+          {
+            "node": "Email Enabled?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Enabled?": {
+      "main": [
+        [
+          {
+            "node": "Send Email (optional)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Skipped",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Prepare Error Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Error Log": {
+      "main": [
+        [
+          {
+            "node": "Log Workflow Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true
+  },
+  "pinData": {},
+  "tags": []
+}

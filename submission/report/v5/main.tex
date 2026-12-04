@@ -1,0 +1,561 @@
+% Built directly from Full_Stack_dev_template/main.tex (MASTER TEMPLATE).
+% Only template values and project content are replaced; layout, sections and RIT header are preserved.
+\documentclass[12pt,a4paper]{report}
+
+% ---------------- Packages ----------------
+\usepackage[a4paper,top=1.55in,bottom=1in,left=1.25in,right=1in,headheight=75pt,headsep=18pt]{geometry}
+\usepackage{setspace}
+\usepackage{fontspec}
+\setmainfont{Times New Roman}
+\usepackage{graphicx}
+\usepackage{float}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{longtable}
+\usepackage{fancyhdr}
+\usepackage{hyperref}
+\usepackage{ragged2e}
+\usepackage{enumitem}
+\usepackage{caption}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta,shapes.geometric}
+
+\hypersetup{colorlinks=true,linkcolor=black,urlcolor=black,citecolor=black}
+
+\onehalfspacing
+\setlength{\parindent}{0.5in}
+\setlength{\parskip}{0pt}
+\justifying
+\captionsetup{justification=centering,singlelinecheck=false}
+\newcolumntype{C}{>{\centering\arraybackslash}X}
+\setlength{\emergencystretch}{1em}
+
+% ---------------- Project Details ----------------
+\newcommand{\ProjectTitle}{AI-Based Travel Itinerary Generator using n8n and Generative AI}
+\newcommand{\CourseCode}{24CIL57 - MACHINE LEARNING LABORATORY}
+\newcommand{\AcademicYear}{2025-2026}
+\newcommand{\StudentOne}{Sanskar Metri}
+\newcommand{\USNOne}{1MS24CI106}
+\newcommand{\StudentTwo}{Vikas}
+\newcommand{\USNTwo}{1MS24CI139}
+\newcommand{\StudentThree}{Srikar Vellanki}
+\newcommand{\USNThree}{1MS24CI127}
+\newcommand{\GuideOne}{Hemavathi}
+\newcommand{\GuideTwo}{Hemavathi}
+\newcommand{\HOD}{Dr. Siddesh G M}
+
+% ---------------- Header/Footer ----------------
+\newcommand{\RamaiahHeaderImage}{%
+  \includegraphics[width=1\textwidth,height=4cm,keepaspectratio]{images/rit_header.png}%
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[C]{\RamaiahHeaderImage}
+\fancyfoot[L]{\small \AcademicYear}
+\fancyfoot[C]{\small \ProjectTitle}
+\fancyfoot[R]{\small \thepage}
+\renewcommand{\headrulewidth}{0pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\fancypagestyle{plain}{%
+  \fancyhf{}
+  \fancyhead[C]{\RamaiahHeaderImage}
+  \fancyfoot[L]{\small \AcademicYear}
+  \fancyfoot[C]{\small \ProjectTitle}
+  \fancyfoot[R]{\small \thepage}
+  \renewcommand{\headrulewidth}{0pt}
+  \renewcommand{\footrulewidth}{0.4pt}
+}
+
+% Equivalent of the master template's \titleformat commands.
+\makeatletter
+\renewcommand\@makechapterhead[1]{%
+  {\parindent \z@ \centering \normalfont
+   \ifnum \c@secnumdepth >\m@ne
+     \Large\bfseries \@chapapp\space \thechapter\par\nobreak
+     \vskip 10pt
+   \fi
+   \interlinepenalty\@M
+   \Large \bfseries #1\par\nobreak
+   \vskip 26pt
+  }}
+\renewcommand\@makeschapterhead[1]{%
+  {\parindent \z@ \centering \normalfont
+   \interlinepenalty\@M
+   \Large \bfseries #1\par\nobreak
+   \vskip 26pt
+  }}
+\renewcommand{\section}{\@startsection{section}{1}{0pt}{-3.5ex plus -1ex minus -.2ex}{2.3ex plus .2ex}{\normalfont\large\bfseries}}
+\renewcommand{\subsection}{\@startsection{subsection}{2}{0pt}{-3.25ex plus -1ex minus -.2ex}{1.5ex plus .2ex}{\normalfont\bfseries}}
+\makeatother
+
+\begin{document}
+
+% ---------------- Title Page ----------------
+\begin{titlepage}
+\centering
+\thispagestyle{fancy}
+
+\vspace*{0.4cm}
+{\bfseries\Large A Project Report on\\[0.3cm]}
+{\bfseries\LARGE \ProjectTitle \\[0.6cm]}
+
+{\bfseries for the course\\[0.2cm]}
+{\CourseCode \\[0.8cm]}
+
+{Submitted in partial fulfillment of the requirements for the award of the degree of\\[0.2cm]}
+{\bfseries Bachelor of Engineering\\}
+{in\\}
+{\bfseries Computer Science and Engineering (AI\&ML) and Cyber Security\\[0.8cm]}
+
+{\bfseries By:\\[0.2cm]}
+\StudentOne\ - \USNOne\\
+\StudentTwo\ - \USNTwo\\
+\StudentThree\ - \USNThree\\[0.8cm]
+
+{\bfseries Under the Guidance of:\\[0.2cm]}
+\GuideOne\\
+Faculty\\[1.0cm]
+
+{\bfseries M S RAMAIAH INSTITUTE OF TECHNOLOGY\\}
+{\bfseries BANGALORE-560054\\}
+{\bfseries \AcademicYear}
+
+\end{titlepage}
+
+\pagenumbering{roman}
+\setcounter{page}{1}
+
+% ---------------- Certificate ----------------
+\chapter*{CERTIFICATE}
+\addcontentsline{toc}{chapter}{Certificate}
+
+Certified that the Project Work entitled ``\ProjectTitle'' carried out by \StudentOne\ - \USNOne, \StudentTwo\ - \USNTwo, and \StudentThree\ - \USNThree, bonafide students of M. S. Ramaiah Institute of Technology, Bengaluru, is submitted in partial fulfillment for the award of Bachelor of Engineering in Computer Science and Engineering. The project report has been approved as it satisfies the academic requirements prescribed for the project work.
+
+\vspace{2.2cm}
+
+\noindent\begin{tabularx}{\textwidth}{C C}
+Signature of the Guide & Signature of the HoD\\[0.3cm]
+\GuideOne & \HOD\\
+Faculty & Professor \& Head\\
+\end{tabularx}
+
+\clearpage
+
+% ---------------- Declaration ----------------
+\chapter*{DECLARATION}
+\addcontentsline{toc}{chapter}{Declaration}
+
+We hereby declare that the project report titled ``\ProjectTitle'' has been carried out by us at M. S. Ramaiah Institute of Technology, Bengaluru. The work presented in this report is original and has not been submitted in part or full for the award of any degree or diploma. We also declare that the screenshots in this report were captured from the running local services. No result, API response or integration status has been fabricated; Gemini, Google Places and email are reported as unconfigured wherever applicable.
+
+\vspace{2.5cm}
+
+\noindent\begin{tabularx}{\textwidth}{C C C}
+Signature & Signature & Signature\\[0.3cm]
+\StudentOne & \StudentTwo & \StudentThree\\
+\USNOne & \USNTwo & \USNThree\\
+\end{tabularx}
+
+\clearpage
+
+% ---------------- Acknowledgement ----------------
+\chapter*{ACKNOWLEDGEMENT}
+\addcontentsline{toc}{chapter}{Acknowledgement}
+
+We express our sincere gratitude to the management, principal, head of the department, project guide, faculty members, friends, and family for their support and guidance throughout the development of this project.
+
+\vspace{1cm}
+\begin{flushright}
+\StudentOne\ - \USNOne\\
+\StudentTwo\ - \USNTwo\\
+\StudentThree\ - \USNThree
+\end{flushright}
+
+\clearpage
+
+% ---------------- Abstract ----------------
+\chapter*{Abstract}
+\addcontentsline{toc}{chapter}{Abstract}
+
+\begin{sloppypar}
+Travel planning normally requires a user to compare routes, weather, attractions, food, stay and cost across several independent sources. This project presents an AI-based travel itinerary generator coordinated by a published n8n webhook pipeline. A React frontend collects trip details, and a FastAPI backend validates requests, persists results in SQLite and calls the n8n workflow at \texttt{/webhook/travel-itinerary}. The n8n workflow validates input, checks destination and dates, geocodes the destination, retrieves live weather from Open-Meteo, optionally checks Google Places and Gemini, parses a structured itinerary, validates the budget, saves the result through an internal callback and responds to the frontend. A separate error branch records failures. The published workflow ID is \texttt{MEbay6fZGP8J3FDb} and the webhook path is \texttt{travel-itinerary}. A real Coorg execution (\#18, request \texttt{req\_mx35f7c4xua949}) produced a three-day plan for two travellers with an estimated expenditure of INR 4,964 within a INR 5,000 budget. Because no Gemini API key is configured, the AI source is honestly labelled \texttt{local\_estimate}. Google Places and SMTP/email are also unconfigured and reported as such. The project demonstrates low-code orchestration, structured output and transparent reporting of unavailable services, with n8n as the central integration and control layer.
+\end{sloppypar}
+
+\clearpage
+
+\tableofcontents
+\clearpage
+\listoffigures
+\addcontentsline{toc}{chapter}{List of Figures}
+\clearpage
+\listoftables
+\addcontentsline{toc}{chapter}{List of Tables}
+\clearpage
+
+\pagenumbering{arabic}
+% ---------------- Chapter 1 ----------------
+\chapter{INTRODUCTION}
+
+\section{General Introduction}
+Travel planning combines transport, weather, attractions, food, stay and cost information from multiple independent sources. Manual planning is slow and often ignores budget or weather. This project implements a web-based AI Travel Itinerary Generator in which a React frontend sends validated trip details to a FastAPI backend, which delegates generation to a published n8n workflow. The n8n workflow is the central technical focus: it coordinates validation, geocoding, live weather, optional place and AI services, structured parsing, budget validation, persistence and frontend response. Results are stored in SQLite and can be exported as a PDF or shared using a token.
+
+\section{Problem Statement}
+A naive generative-AI response can invent prices, weather or opening hours, while a deterministic planner cannot adapt to destination context. The problem addressed here is to produce a practical, budget-aware, day-wise plan from one set of inputs while keeping every integration status transparent. In a college demo environment where paid APIs may be unavailable, the system must still return a useful plan but must never claim that Gemini, Google Places or email delivery succeeded when they were not configured.
+
+\section{Objectives of the Project}
+\begin{itemize}[leftmargin=*]
+    \item Build a responsive travel-planning frontend that collects all required trip inputs.
+    \item Implement a validated FastAPI service with SQLite persistence and secret-free configuration reporting.
+    \item Design and publish an n8n workflow using webhook, code, IF, HTTP Request, respond-to-webhook and optional email nodes.
+    \item Integrate live geocoding and weather through the keyless Open-Meteo API.
+    \item Engineer a Gemini prompt that requires strict structured JSON and forbids invented prices or weather.
+    \item Validate and honestly report the budget without claiming an unaffordable plan fits.
+    \item Test the complete React--FastAPI--n8n--FastAPI--React path using genuine execution evidence.
+\end{itemize}
+
+\section{Project Deliverables}
+\begin{itemize}[leftmargin=*]
+    \item React frontend with planner, itinerary, history, saved trips, settings and assistant pages.
+    \item FastAPI backend with validation, persistence, PDF export, sharing and internal callback endpoints.
+    \item Published 30-node n8n workflow export with webhook path \texttt{travel-itinerary}.
+    \item SQLite database containing real trip requests, itineraries and workflow events.
+    \item This report, the sanitized workflow export and genuine screenshot evidence.
+\end{itemize}
+
+\section{Team Members and Responsibilities}
+The allocation below is proposed and subject to team confirmation. The responsibilities describe the actual project areas handled in this report; they are not claims of individual awards or completed achievements.
+
+\begin{table}[H]
+\centering
+\small
+\renewcommand{\arraystretch}{1.15}
+\caption{Team Members and Responsibilities}
+\begin{tabularx}{\textwidth}{|p{1.15in}|p{0.85in}|p{1.45in}|X|}
+\hline
+\textbf{Student name} & \textbf{USN} & \textbf{Assigned role} & \textbf{Responsibilities} \\
+\hline
+Sanskar Metri & 1MS24CI106 & Team Leader -- Backend \& System Integration & Coordinate backend, API validation, SQLite persistence and frontend--n8n integration; review system-level test evidence. \\
+\hline
+Vikas & 1MS24CI139 & Frontend Developer -- UI \& Dashboard & Maintain planner, itinerary view, history, settings and responsive dashboard; ensure truthful service-status display. \\
+\hline
+Srikar Vellanki & 1MS24CI127 & Automation Developer -- n8n Workflows \& Testing & Maintain n8n workflow nodes, validation branches, geocoding/weather calls, budget validation, execution logs and screenshot evidence. \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Scope of the Project}
+The current scope covers curated Indian destinations, INR budgets, day-wise plans, live Open-Meteo weather and local persistence. Gemini, Google Places and SMTP are optional n8n branches that require credentials. Unsupported destinations are rejected with a clear error. The n8n instance is bound to localhost for this academic demo.
+
+\section{Future Scope}
+The n8n workflow can be extended with authenticated node-level execution logging, a configured Gemini model, live Google Places enrichment, SMTP/OAuth email delivery, calendar export, multi-currency budgets and a larger destination catalogue. These are future enhancements and are not claimed as implemented here.
+
+% ---------------- Chapter 2 ----------------
+\chapter{PROJECT REQUIREMENT SPECIFICATIONS}
+
+\section{Software Requirements}
+\begin{table}[H]
+\centering
+\caption{Software Requirements}
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Component} & \textbf{Technology Used} \\
+\hline
+Frontend & React 18, Vite, React Router, Tailwind CSS, Recharts, Lucide icons \\
+\hline
+Backend & FastAPI, Pydantic, Uvicorn, Python 3.12 \\
+\hline
+Database & SQLite \\
+\hline
+Automation & n8n community Docker image; 30-node webhook workflow \\
+\hline
+External context & Open-Meteo geocoding and weather; optional Google Places \\
+\hline
+AI & Google Gemini API, optional and currently unconfigured \\
+\hline
+Output & ReportLab PDF export; optional SMTP email \\
+\hline
+Testing & Pytest, curl, Vite production build \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Hardware Requirements}
+\begin{table}[H]
+\centering
+\caption{Hardware Requirements}
+\begin{tabularx}{\textwidth}{|l|X|}
+\hline
+\textbf{Requirement} & \textbf{Minimum Specification} \\
+\hline
+Development machine & Apple Silicon MacBook with 8 GB RAM \\
+\hline
+Container runtime & Docker Desktop with running n8n container \\
+\hline
+Display & Desktop browser at 1440$\times$900 or similar \\
+\hline
+Storage & Local disk space for SQLite data and screenshot evidence \\
+\hline
+\end{tabularx}
+\end{table}
+
+\section{Functional Requirements}
+\begin{itemize}[leftmargin=*]
+    \item Accept starting location, destination, date, days, travellers, budget, travel type, transport, interests, accommodation and extra requirements.
+    \item Validate required fields, numeric ranges, enums, destination and travel date.
+    \item Call the exact n8n webhook path and return a normalised itinerary to the frontend.
+    \item Persist each request and itinerary with a unique request ID and trip ID.
+    \item Validate budget totals and report whether the plan fits the user budget.
+    \item Export PDF, create share tokens, list previous trips and answer follow-up assistant questions.
+    \item Report unconfigured integrations honestly instead of inventing results.
+\end{itemize}
+
+\section{Non-Functional Requirements}
+\begin{itemize}[leftmargin=*]
+    \item Responsive interface with readable layouts on desktop and mobile.
+    \item No API keys or passwords exposed to the browser or exported workflow.
+    \item Local-only n8n binding; no public exposure of the automation service.
+    \item Clear error messages with HTTP 400, 422 and 503 where appropriate.
+    \item Reproducible execution evidence and automated regression tests.
+\end{itemize}
+
+% ---------------- Chapter 3 ----------------
+\chapter{DESIGN}
+
+\section{System Architecture}
+Figure~\ref{fig:system_architecture} shows the high-level system design. The browser communicates only with FastAPI. FastAPI validates input, stores records in SQLite and calls n8n. The n8n workflow obtains external context, delegates generation and calls back into FastAPI to save the itinerary. The final response is returned to the same browser session.
+
+\begin{figure}[H]
+    \centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=1.25cm, >=Latex,
+    every node/.style={font=\footnotesize},
+    box/.style={draw, rounded corners, align=center, minimum width=2.6cm, minimum height=0.8cm, fill=blue!5},
+    smallbox/.style={draw, rounded corners, align=center, minimum width=2.2cm, minimum height=0.7cm, fill=gray!8}
+]
+\node[box] (ui) {React frontend\\port 5180};
+\node[box, right=of ui] (api) {FastAPI backend\\port 8010};
+\node[box, right=of api] (n8n) {n8n webhook\\port 5678};
+\node[smallbox, above=of api] (db) {SQLite\\persistence};
+\node[smallbox, above=of n8n] (weather) {Open-Meteo\\geocode + weather};
+\node[smallbox, right=of n8n] (ai) {Gemini API\\optional};
+\node[smallbox, below=of api] (fallback) {Labelled local\\estimate};
+\node[smallbox, below=of n8n] (callback) {Internal callback\\/api/n8n/itineraries};
+\draw[->] (ui) -- node[above,font=\tiny]{POST generate} (api);
+\draw[->] (api) -- node[above,font=\tiny]{webhook} (n8n);
+\draw[->] (n8n) -- (weather);
+\draw[->] (n8n) -- (ai);
+\draw[->] (n8n) -- (callback);
+\draw[->] (callback) -- (api);
+\draw[->] (api) -- (db);
+\draw[->] (api) -- (fallback);
+\draw[->] (api) -- node[below,font=\tiny]{JSON} (ui);
+\end{tikzpicture}%
+}
+    \caption{System Architecture Diagram}
+    \label{fig:system_architecture}
+\end{figure}
+
+\begin{sloppypar}
+Figure~\ref{fig:workflow_architecture} summarises the published n8n pipeline. The final workflow contains 30 nodes. The webhook path is \texttt{travel-itinerary}, and the active workflow ID is \texttt{MEbay6fZGP8J3FDb}. Two similarly named inactive drafts were preserved, not deleted.
+\end{sloppypar}
+
+\begin{figure}[H]
+    \centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    node distance=1.05cm and 0.55cm, >=Latex,
+    every node/.style={font=\scriptsize, align=center},
+    proc/.style={draw, rounded corners, fill=blue!6, minimum width=2.1cm, minimum height=0.65cm},
+    decision/.style={draw, diamond, fill=orange!10, minimum width=1.9cm, minimum height=0.65cm},
+    ext/.style={draw, rounded corners, fill=green!7, minimum width=2.0cm, minimum height=0.65cm}
+]
+\node[proc] (hook) {Webhook Trigger};
+\node[proc, right=of hook] (valid) {Validate Input};
+\node[decision, right=of valid] (ok) {Input Valid?};
+\node[proc, right=of ok] (dest) {Destination/Date Check};
+\node[ext, right=of dest] (geo) {Geocode + Weather};
+\node[ext, below=of geo] (places) {Places optional};
+\node[ext, left=of places] (gemini) {Gemini/AI Context};
+\node[proc, left=of gemini] (struct) {Structured Itinerary};
+\node[proc, left=of struct] (budget) {Budget Validation};
+\node[proc, left=of budget] (save) {Save Callback};
+\node[proc, left=of save] (respond) {Respond to Frontend};
+\draw[->] (hook) -- (valid);
+\draw[->] (valid) -- (ok);
+\draw[->] (ok) -- node[above,font=\tiny]{true} (dest);
+\draw[->] (dest) -- (geo);
+\draw[->] (geo) -- (places);
+\draw[->] (places) -- (gemini);
+\draw[->] (gemini) -- (struct);
+\draw[->] (struct) -- (budget);
+\draw[->] (budget) -- (save);
+\draw[->] (save) -- (respond);
+\end{tikzpicture}%
+}
+    \caption{n8n Workflow Architecture}
+    \label{fig:workflow_architecture}
+\end{figure}
+
+\section{Module Design}
+The frontend modules are planner, itinerary view, trip history, saved trips, settings and assistant. The backend modules are validation, orchestration, database, weather, places, Gemini wrapper, mock engine, optimiser, PDF and emailer. The n8n modules are webhook trigger, validation code nodes, IF gates, HTTP Request nodes for geocoding/weather/Places/Gemini, structured generation code, budget validation, save callback, respond-to-webhook, optional email and error logging.
+
+% ---------------- Chapter 4 ----------------
+\chapter{IMPLEMENTATION AND RESULTS}
+
+\section{Implementation Overview}
+The backend defines strict Pydantic models for trip requests, email requests and n8n callbacks. Domain validation rejects unsupported destinations and invalid dates before external calls. Requests are persisted with a generated request ID. The orchestrator calls the n8n webhook first; if it succeeds, the callback-created itinerary row is reused instead of duplicated. If n8n or Gemini is unavailable, warnings are appended and the mode is reported honestly.
+
+The n8n workflow was corrected during verification: obsolete Webhook references were changed to \texttt{Webhook Trigger}, and \texttt{responseCode} was moved into \texttt{options} so validation errors return HTTP 400 and 422. The current integration state is truthful: geocoding and Open-Meteo weather are live; Google Places returned \texttt{not\_configured}; Gemini is absent so the AI source is \texttt{local\_estimate}; SMTP/email is unconfigured and the endpoint returns HTTP 503. Figures~\ref{fig:n8n_overview}--\ref{fig:n8n_execution_19} show the genuine n8n instance that performs orchestration; Figures~\ref{fig:frontend_planner}--\ref{fig:api_config} show the frontend and backend endpoints.
+
+\section{Result Snapshots}
+Figure~\ref{fig:n8n_overview} shows the n8n overview with production executions and failure rate. Figure~\ref{fig:n8n_workflow_list} shows the workflow list containing three similarly named workflows; the published version is active. Figure~\ref{fig:n8n_editor} shows the workflow editor for \texttt{MEbay6fZGP8J3FDb}. Figures~\ref{fig:n8n_credentials} and~\ref{fig:n8n_variables} show the credential and variable areas; no secret values are exposed. Figure~\ref{fig:n8n_executions} shows the executions list. Figures~\ref{fig:n8n_execution_18} and~\ref{fig:n8n_execution_19} show successful execution details, including execution \#18 for the Coorg example. Figure~\ref{fig:frontend_planner} shows the React trip builder. Figure~\ref{fig:coorg_result} shows the genuine Coorg result for execution \#18 with estimated expenditure INR 4,964 and explicit \texttt{n8n}/\texttt{local\_estimate} status. Figure~\ref{fig:api_config} shows the backend configuration response with n8n and weather true and Gemini, Places and email false.
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_01_n8n_overview.png}
+    \caption{n8n Overview: production executions, failure rate and project workflows.}
+    \label{fig:n8n_overview}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_02_n8n_workflow_list.png}
+    \caption{n8n workflow list showing three similarly named workflows and the published version.}
+    \label{fig:n8n_workflow_list}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_03_n8n_workflow_editor.png}
+    \caption{n8n workflow editor for the published AI Travel Itinerary Generator webhook pipeline.}
+    \label{fig:n8n_editor}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_04_n8n_credentials.png}
+    \caption{n8n credentials area: no credentials are created or exposed in this local demo.}
+    \label{fig:n8n_credentials}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_05_n8n_variables.png}
+    \caption{n8n variables area used for workflow configuration.}
+    \label{fig:n8n_variables}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_06_n8n_executions.png}
+    \caption{n8n executions list showing successful workflow runs including execution ID 18.}
+    \label{fig:n8n_executions}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_07_n8n_execution_18.png}
+    \caption{n8n execution \#18 detail with success status for the published workflow.}
+    \label{fig:n8n_execution_18}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_08_n8n_execution_19.png}
+    \caption{n8n execution \#19 detail showing another successful webhook execution.}
+    \label{fig:n8n_execution_19}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_09_frontend_planner.png}
+    \caption{React trip builder form with destination, duration, travellers and budget inputs.}
+    \label{fig:frontend_planner}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_10_coorg_itinerary.png}
+    \caption{Coorg itinerary result for n8n execution \#18: 3 days, 2 travellers, INR 4,964, local estimate.}
+    \label{fig:coorg_result}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{screenshots/fresh_11_backend_config.png}
+    \caption{Backend \texttt{/api/config} response: n8n true, weather true, Gemini/Places/email false.}
+    \label{fig:api_config}
+\end{figure}
+
+\section{Testing}
+\begin{table}[H]
+\centering
+\caption{Test Cases}
+\begin{tabularx}{\textwidth}{|l|X|l|}
+\hline
+\textbf{Test Case} & \textbf{Description} & \textbf{Status} \\
+\hline
+Pytest suite & Automated validation, optimiser, API and database tests & 23 passed \\
+\hline
+Vite build & Production frontend build & Passed \\
+\hline
+Valid n8n webhook & Coorg request through React/FastAPI/n8n & Execution \#18 success \\
+\hline
+Missing field & Webhook request without \texttt{duration\_days} & HTTP 400 \\
+\hline
+Unsupported destination & Webhook request with destination \texttt{Atlantis} & HTTP 422 \\
+\hline
+Email without SMTP & Email endpoint with no SMTP credentials & HTTP 503 \\
+\hline
+Workflow export & Sanitized 30-node JSON parsed successfully & Valid \\
+\hline
+\end{tabularx}
+\end{table}
+
+% ---------------- Chapter 5 ----------------
+\chapter{CONCLUSION AND FUTURE WORK}
+
+\section{Conclusion}
+The AI Travel Itinerary Generator successfully integrates a React frontend, validated FastAPI backend, SQLite persistence and published n8n workflow. The final workflow was identified among three similar versions by comparing active status and corrected node references. A real Coorg request completed through the webhook pipeline, produced a structured three-day itinerary, validated INR 4,964 against a INR 5,000 budget, saved the trip and returned it to the frontend. Validation and error paths returned the expected HTTP 400, 422 and 503 responses. The system's strongest design property is honesty: real integrations are labelled as real and unavailable integrations are disclosed.
+
+\section{Future Work}
+\begin{itemize}[leftmargin=*]
+    \item Add a configured Gemini API key for genuine model-generated itineraries.
+    \item Add a Google Places key for live attraction and restaurant information.
+    \item Configure OAuth2 Gmail or SMTP credentials for optional email delivery.
+    \item Authenticate the n8n UI and capture complete node-level execution screenshots.
+    \item Expand the destination catalogue and add booking links, calendar export and multi-currency budgets.
+\end{itemize}
+
+% ---------------- References ----------------
+\clearpage
+\addcontentsline{toc}{chapter}{References}
+
+\begin{thebibliography}{00}
+
+\bibitem{n8n} n8n documentation, ``Webhook node,'' ``Code node'' and ``Respond to Webhook node.'' \url{https://docs.n8n.io/}
+
+\bibitem{fastapi} FastAPI documentation, ``FastAPI: Modern web framework for building APIs with Python.'' \url{https://fastapi.tiangolo.com/}
+
+\bibitem{pydantic} Pydantic documentation, ``Data validation using Python type hints.'' \url{https://docs.pydantic.dev/}
+
+\bibitem{react} React documentation, ``React --- the library for web and native user interfaces.'' \url{https://react.dev/}
+
+\bibitem{vite} Vite documentation, ``Next generation frontend tooling.'' \url{https://vite.dev/}
+
+\bibitem{openmeteo} Open-Meteo documentation, ``Geocoding API'' and ``Weather Forecast API.'' \url{https://open-meteo.com/en/docs}
+
+\bibitem{gemini} Google AI for Developers, ``Gemini API documentation.'' \url{https://ai.google.dev/gemini-api/docs}
+
+\bibitem{places} Google Maps Platform, ``Places API (New) documentation.'' \url{https://developers.google.com/maps/documentation/places/web-service}
+
+\bibitem{sqlite} SQLite documentation, ``SQLite: a small, fast, self-contained SQL database engine.'' \url{https://www.sqlite.org/docs.html}
+
+\bibitem{reportlab} ReportLab documentation, ``ReportLab PDF toolkit.'' \url{https://www.reportlab.com/docs/}
+
+\end{thebibliography}
+
+\end{document}

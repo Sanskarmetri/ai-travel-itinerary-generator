@@ -1,0 +1,1 @@
+{"detail":"Email delivery is not configured. Set SMTP_HOST, SMTP_PORT, SMTP_USER, SMTP_PASSWORD in backend/.env."}

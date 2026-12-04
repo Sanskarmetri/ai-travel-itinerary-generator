@@ -1,0 +1,1 @@
+{"success":false,"error":"Trip validation failed","details":["duration_days is required","duration_days must be 1-15"]}

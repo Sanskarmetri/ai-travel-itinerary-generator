@@ -1,0 +1,57 @@
+{
+  "execution_id": 19,
+  "request_id": "req_9abffb327191",
+  "input_validation": {
+    "valid": true,
+    "errors": []
+  },
+  "destination_date_validation": {
+    "destinationValid": true,
+    "datesValid": true
+  },
+  "geocoding": {
+    "name": "Panjim",
+    "latitude": 15.49574,
+    "longitude": 73.82624
+  },
+  "weather": {
+    "source": "open-meteo",
+    "timezone": "Asia/Kolkata",
+    "temperature_2m": 31,
+    "daily_days": 3
+  },
+  "places": {
+    "places": [],
+    "source": "not_configured",
+    "note": "GOOGLE_PLACES_API_KEY is not set; place data was not retrieved."
+  },
+  "gemini": {
+    "aiSource": "local_estimate",
+    "warnings": [
+      "Gemini API unavailable or invalid (GEMINI_API_KEY not configured). A clearly-labelled local estimate was used."
+    ]
+  },
+  "structured_itinerary": {
+    "daily_plans": 3,
+    "ai_source": "local_estimate"
+  },
+  "budget_validation": {
+    "total": 6021,
+    "fits_budget": true,
+    "warnings": [
+      "Gemini API unavailable or invalid (GEMINI_API_KEY not configured). A clearly-labelled local estimate was used."
+    ]
+  },
+  "save_itinerary": {
+    "status": "saved",
+    "id": "it_82b5dfb0218d"
+  },
+  "respond_to_frontend": {
+    "status": "saved",
+    "id": "it_82b5dfb0218d"
+  },
+  "email": {
+    "enabled": false,
+    "to": ""
+  }
+}

@@ -1,0 +1,46 @@
+{
+  "description": "Sample payloads for the seven required test scenarios. travel_start_date values are kept in late 2026; change them to a future date when running after that period.",
+  "test_1_coorg": {
+    "starting_location": "Bengaluru", "destination": "Coorg", "travel_start_date": "2026-12-15",
+    "duration_days": 3, "travellers": 2, "budget_inr": 5000, "travel_type": "Friends",
+    "transportation": "Bike", "interests": ["Nature", "Food"], "accommodation": "Mid-range",
+    "additional_requirements": "Avoid long treks"
+  },
+  "test_2_mysuru": {
+    "starting_location": "Bengaluru", "destination": "Mysuru", "travel_start_date": "2026-12-18",
+    "duration_days": 2, "travellers": 2, "budget_inr": 3000, "travel_type": "Couple",
+    "transportation": "Bus", "interests": ["Historical Places", "Food"], "accommodation": "Budget",
+    "additional_requirements": ""
+  },
+  "test_3_goa": {
+    "starting_location": "Bengaluru", "destination": "Goa", "travel_start_date": "2026-12-20",
+    "duration_days": 4, "travellers": 3, "budget_inr": 15000, "travel_type": "Friends",
+    "transportation": "Flight", "interests": ["Nature", "Food", "Adventure"], "accommodation": "Mid-range",
+    "additional_requirements": ""
+  },
+  "test_4_insufficient_budget": {
+    "starting_location": "Bengaluru", "destination": "Coorg", "travel_start_date": "2026-12-22",
+    "duration_days": 3, "travellers": 2, "budget_inr": 500, "travel_type": "Friends",
+    "transportation": "Car", "interests": ["Nature"], "accommodation": "Luxury",
+    "additional_requirements": ""
+  },
+  "test_5_invalid_destination": {
+    "starting_location": "Bengaluru", "destination": "Atlantis", "travel_start_date": "2026-12-22",
+    "duration_days": 3, "travellers": 2, "budget_inr": 5000, "travel_type": "Friends",
+    "transportation": "Bike", "interests": ["Nature"], "accommodation": "Budget",
+    "additional_requirements": ""
+  },
+  "test_5_missing_information": {
+    "starting_location": "Bengaluru", "destination": "Coorg", "travel_start_date": "2026-12-22",
+    "duration_days": 3, "budget_inr": 5000, "travel_type": "Friends",
+    "transportation": "Bike", "interests": ["Nature"], "accommodation": "Budget"
+  },
+  "test_6_gemini_unavailable": {
+    "note": "Set GEMINI_API_KEY to an invalid value or leave it empty; the backend must report a warning and use local fallback.",
+    "payload": "same as test_1_coorg"
+  },
+  "test_7_n8n_unavailable": {
+    "note": "Set N8N_WEBHOOK_URL=http://127.0.0.1:9/webhook/missing; the backend must report a warning and use local fallback.",
+    "payload": "same as test_1_coorg"
+  }
+}

@@ -1,0 +1,72 @@
+services:
+  backend:
+    image: python:3.12-slim
+    working_dir: /app
+    command: >
+      sh -c "pip install --no-cache-dir -r requirements.txt &&
+             uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    env_file:
+      - path: .env
+        required: false
+      - path: backend/.env
+        required: false
+    environment:
+      DATABASE_PATH: /app/data/travel.db
+      BACKEND_URL: http://backend:8000
+      N8N_WEBHOOK_URL: ${N8N_WEBHOOK_URL:-http://n8n:5678/webhook/travel-itinerary}
+    volumes:
+      - ./backend:/app
+      - backend_data:/app/data
+    ports:
+      - "8000:8000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health')"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /app
+    command: sh -c "npm install && npm run dev -- --host 0.0.0.0"
+    environment:
+      VITE_API_BASE_URL: http://localhost:8000
+    volumes:
+      - ./frontend:/app
+    ports:
+      - "5173:5173"
+    depends_on:
+      - backend
+
+  n8n:
+    image: docker.n8n.io/n8nio/n8n:latest
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      N8N_HOST: ${N8N_HOST:-localhost}
+      N8N_PORT: 5678
+      N8N_PROTOCOL: http
+      WEBHOOK_URL: ${WEBHOOK_URL:-http://localhost:5678}
+      GENERIC_TIMEZONE: ${GENERIC_TIMEZONE:-Asia/Kolkata}
+      BACKEND_API_URL: http://backend:8000
+      N8N_ENCRYPTION_KEY: ${N8N_ENCRYPTION_KEY:-change-this-32-character-string}
+      # Required so workflow Code nodes can read GEMINI_API_KEY / GOOGLE_PLACES_API_KEY / tokens.
+      N8N_BLOCK_ENV_ACCESS_IN_NODE: "false"
+      # Local Safari / http://localhost only. Never expose this over HTTPS-less public URL.
+      N8N_SECURE_COOKIE: "false"
+    volumes:
+      - n8n_data:/home/node/.n8n
+      - ./n8n:/workflow
+    ports:
+      # Bind to loopback only: this is a local demo, not a public n8n instance.
+      - "127.0.0.1:5678:5678"
+    depends_on:
+      - backend
+
+volumes:
+  backend_data:
+  n8n_data:
