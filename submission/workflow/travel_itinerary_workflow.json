@@ -292,7 +292,7 @@
             },
             {
               "name": "X-Goog-FieldMask",
-              "value": "places.displayName,places.rating,places.userRatingCount,places.formattedAddress"
+              "value": "places.id,places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.location,places.types,places.regularOpeningHours.weekdayDescriptions,places.googleMapsUri"
             }
           ]
         },
@@ -362,11 +362,20 @@
     {
       "parameters": {
         "method": "POST",
-        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.0-flash') + ':generateContent?key=' + ($env.GEMINI_API_KEY || '') }}",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.0-flash') + ':generateContent' }}",
         "authentication": "none",
-        "sendHeaders": false,
+        "sendHeaders": true,
         "headerParameters": {
-          "parameters": []
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
         },
         "sendBody": true,
         "options": {

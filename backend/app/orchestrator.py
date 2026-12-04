@@ -7,6 +7,7 @@ from . import database, gemini, mock_engine, places as places_api, weather as we
 from .config import settings
 from .optimizer import optimize_budget
 from .prompts import build_user_prompt
+from .schemas.itinerary import validate_itinerary_plan
 from .validation import timestamp
 
 REQUIRED_LIST_FIELDS = ("travel_tips", "packing_suggestions", "alternative_activities")
@@ -156,10 +157,31 @@ def generate(payload: dict) -> dict:
         itinerary = mock_engine.build_itinerary(payload, weather_data)
 
     itinerary = optimize_budget(itinerary, payload)
+    try:
+        itinerary = validate_itinerary_plan(itinerary)
+    except Exception as exc:
+        warnings.append(
+            f"Generated plan failed structured validation ({type(exc).__name__}); "
+            "using the transparent local estimate instead."
+        )
+        mode, ai_source = "mock", "local_mock"
+        itinerary = optimize_budget(mock_engine.build_itinerary(payload, weather_data), payload)
+        itinerary = validate_itinerary_plan(itinerary)
+
     if not weather_data.get("available"):
         warnings.append(weather_data.get("note", "Weather data unavailable; no weather conditions were assumed."))
     if not places_quality.get("available") and mode != "n8n":
         warnings.append(places_quality.get("note", "Google Places data unavailable; place suggestions are not API-verified."))
+
+    ai_usage = itinerary.get("ai_usage") if isinstance(itinerary.get("ai_usage"), dict) else None
+    data_quality.update(
+        {
+            "places_source": places_quality.get("source"),
+            "places_cache": places_quality.get("cache"),
+            "places_categories": places_quality.get("categories") or [],
+            "ai_usage": ai_usage,
+        }
+    )
 
     breakdown = itinerary["budget_breakdown"]
     incoming_id = itinerary.pop("id", None)

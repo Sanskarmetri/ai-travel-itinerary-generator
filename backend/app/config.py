@@ -45,12 +45,35 @@ class Settings:
         return get("GEMINI_MODEL", "gemini-2.0-flash")
 
     @property
+    def gemini_timeout(self) -> float:
+        try:
+            return float(get("GEMINI_TIMEOUT_SECONDS", "60"))
+        except ValueError:
+            return 60.0
+
+    @property
+    def gemini_max_retries(self) -> int:
+        try:
+            return max(0, min(5, int(get("GEMINI_MAX_RETRIES", "2"))))
+        except ValueError:
+            return 2
+
+    @property
+    def gemini_retry_backoff(self) -> float:
+        try:
+            return max(0.0, min(10.0, float(get("GEMINI_RETRY_BACKOFF_SECONDS", "1.25"))))
+        except ValueError:
+            return 1.25
+
+    @property
     def n8n_webhook_url(self) -> str:
         return get("N8N_WEBHOOK_URL")
 
     @property
     def internal_api_token(self) -> str:
-        return get("INTERNAL_API_TOKEN", "change-me-to-a-random-secret")
+        # Deliberately no insecure default. Internal callbacks fail closed when
+        # the operator has not configured a shared secret.
+        return get("INTERNAL_API_TOKEN")
 
     @property
     def backend_url(self) -> str:
@@ -66,6 +89,44 @@ class Settings:
     @property
     def google_places_key(self) -> str:
         return get("GOOGLE_PLACES_API_KEY")
+
+    @property
+    def places_timeout(self) -> float:
+        try:
+            return max(1.0, min(30.0, float(get("PLACES_TIMEOUT_SECONDS", "8"))))
+        except ValueError:
+            return 8.0
+
+    @property
+    def places_cache_ttl(self) -> int:
+        try:
+            return max(0, min(86_400, int(get("PLACES_CACHE_TTL_SECONDS", "900"))))
+        except ValueError:
+            return 900
+
+    @property
+    def places_rate_limit_per_minute(self) -> int:
+        try:
+            return max(1, min(600, int(get("PLACES_RATE_LIMIT_PER_MINUTE", "60"))))
+        except ValueError:
+            return 60
+
+    @property
+    def places_categories(self) -> list[str]:
+        raw = get("PLACES_CATEGORIES", "attractions")
+        allowed = {"attractions", "restaurants", "hotels"}
+        values = [v.strip().lower() for v in raw.split(",") if v.strip()]
+        return [v for v in values if v in allowed] or ["attractions"]
+
+    @property
+    def cors_origins(self) -> list[str]:
+        raw = get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5180,http://127.0.0.1:5180")
+        values = [v.strip() for v in raw.split(",") if v.strip()]
+        return values or ["http://localhost:5173"]
+
+    @property
+    def api_version(self) -> str:
+        return "2.0.0"
 
     @property
     def database_path(self) -> Path:
@@ -114,7 +175,16 @@ class Settings:
             },
             "active_mode": self.active_mode,
             "gemini_model": self.gemini_model if self.gemini_api_key else None,
-            "backend": {"name": "AI Travel Itinerary API", "version": "1.0.0", "database": str(self.database_path)},
+            "gemini_max_retries": self.gemini_max_retries if self.gemini_api_key else None,
+            "places_categories": self.places_categories if self.google_places_key else [],
+            "backend": {"name": "AI Travel Itinerary API", "version": self.api_version, "database": "sqlite"},
+            "features": {
+                "structured_ai_validation": True,
+                "places_cache": bool(self.google_places_key),
+                "ml_recommendations": False,
+                "maps": False,
+                "authentication": False,
+            },
         }
 
 

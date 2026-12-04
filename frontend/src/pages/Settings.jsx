@@ -34,7 +34,7 @@ export default function Settings() {
           <Status ok={s.places} label="Google Places API" detail={s.places ? 'Place enrichment is enabled in n8n.' : 'Optional. Set GOOGLE_PLACES_API_KEY in n8n to enrich results.'} />
           <Status ok={s.email} label="Email delivery (SMTP)" detail={s.email ? 'SMTP configured; PDF itineraries can be emailed.' : 'Optional. Set SMTP_* variables in backend/.env to enable delivery.'} />
         </div></Card>
-        <Card><h2 className="text-lg font-bold">Runtime information</h2><div className="muted mt-3 space-y-2 text-xs"><p>Backend: {config.backend?.name} {config.backend?.version} · {config.backend?.python}</p><p>Database: SQLite · {config.backend?.database}</p><p>Generation mode: {config.active_mode}</p><p>Gemini model: {config.gemini_model || 'not configured'}</p></div></Card>
+        <Card><h2 className="text-lg font-bold">Runtime information</h2><div className="muted mt-3 space-y-2 text-xs"><p>Backend: {config.backend?.name} {config.backend?.version}</p><p>Database: SQLite · {config.backend?.database}</p><p>Generation mode: {config.active_mode}</p><p>Gemini model: {config.gemini_model || 'not configured'}</p><p>Structured AI validation: {config.features?.structured_ai_validation ? 'enabled' : 'off'}</p></div></Card>
       </div>
       <div className="space-y-6">
         <Card><h2 className="text-lg font-bold">Appearance</h2><button onClick={toggleDark} className="btn-ghost mt-4 w-full justify-between">{dark ? <><Moon size={16} /> Dark mode enabled</> : <><Sun size={16} /> Light mode enabled</>}<span className="text-xs text-slate-400">Toggle</span></button><p className="muted mt-3 text-xs">Preference is stored only in this browser.</p></Card>

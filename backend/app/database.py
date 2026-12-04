@@ -85,9 +85,11 @@ def _decode(row: sqlite3.Row | None) -> dict | None:
         except (TypeError, json.JSONDecodeError):
             data[key] = [] if key in ("warnings", "places") else {}
     try:
-        data["request"] = json.loads(
-            connect().execute("SELECT payload FROM trip_requests WHERE id = ?", (data["request_id"],)).fetchone()["payload"]
-        )
+        with connect() as conn:
+            row = conn.execute(
+                "SELECT payload FROM trip_requests WHERE id = ?", (data["request_id"],)
+            ).fetchone()
+        data["request"] = json.loads(row["payload"]) if row else {}
     except Exception:
         data["request"] = {}
     data["saved"] = bool(data["saved"])

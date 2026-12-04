@@ -21,3 +21,5 @@ def test_workflow_json_structure():
     assert "$env.GEMINI_API_KEY" in source_text
     assert "$env.INTERNAL_API_TOKEN" in source_text
     assert "AIza" not in source_text  # no hardcoded API key
+    assert "x-goog-api-key" in source_text
+    assert "generateContent?key=" not in source_text

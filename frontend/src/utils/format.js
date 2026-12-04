@@ -12,4 +12,8 @@ export const titleCase = (value) => (value || '').replace(/[-_]/g, ' ').replace(
 export const mapsLink = (place, destination) =>
   `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${place}, ${destination}`)}`
 
-export const todayISO = () => new Date().toISOString().slice(0, 10)
+export const todayISO = () => {
+  const now = new Date()
+  const offset = now.getTimezoneOffset() * 60_000
+  return new Date(now.getTime() - offset).toISOString().slice(0, 10)
+}

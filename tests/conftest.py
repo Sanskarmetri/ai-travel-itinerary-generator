@@ -1,11 +1,21 @@
 import os
 import sys
 import tempfile
+from datetime import date, timedelta
 from pathlib import Path
 
 import pytest
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def future_date(days_ahead: int) -> str:
+    """Return a stable future date relative to the day the suite runs.
+
+    Hard-coded dates made the original suite expire after 15 December 2026.
+    Relative dates keep the validation tests meaningful over time.
+    """
+    return (date.today() + timedelta(days=days_ahead)).isoformat()
 sys.path.insert(0, str(ROOT / "backend"))
 
 # Use an isolated database for the test session.
@@ -37,7 +47,7 @@ def coorg_payload():
     return {
         "starting_location": "Bengaluru",
         "destination": "Coorg",
-        "travel_start_date": "2026-12-15",
+        "travel_start_date": future_date(11),
         "duration_days": 3,
         "travellers": 2,
         "budget_inr": 5000,
@@ -54,7 +64,7 @@ def mysuru_payload():
     return {
         "starting_location": "Bengaluru",
         "destination": "Mysuru",
-        "travel_start_date": "2026-12-18",
+        "travel_start_date": future_date(14),
         "duration_days": 2,
         "travellers": 2,
         "budget_inr": 3000,
@@ -71,7 +81,7 @@ def goa_payload():
     return {
         "starting_location": "Bengaluru",
         "destination": "Goa",
-        "travel_start_date": "2026-12-20",
+        "travel_start_date": future_date(16),
         "duration_days": 4,
         "travellers": 3,
         "budget_inr": 15000,

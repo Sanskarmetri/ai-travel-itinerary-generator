@@ -1,11 +1,12 @@
 """FastAPI application: REST API, orchestration, storage, export and sharing."""
 from __future__ import annotations
 
+import json
 import secrets
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi import FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
@@ -16,6 +17,7 @@ from .config import settings
 from .models import AssistantQuestion, EmailRequest, N8nSaveRequest, TripRequest, as_dict
 from .pdf import build_pdf
 from .prompts import build_assistant_prompt
+from .schemas.itinerary import validate_itinerary_plan
 from .validation import validate_trip_context
 
 
@@ -25,14 +27,38 @@ async def lifespan(_: FastAPI):
     yield
 
 
-app = FastAPI(title="AI Travel Itinerary API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(
+    title="AI Travel Companion 2.0 API",
+    version=settings.api_version,
+    description="Validated trip planning, recommendations, weather, places, budget, PDF and n8n orchestration.",
+    lifespan=lifespan,
+)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=settings.cors_origins,
     allow_credentials=False,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
+    allow_headers=["Content-Type", "X-Internal-Token", "Authorization"],
 )
+
+
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    """Add low-risk hardening headers without changing API behaviour."""
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("X-Frame-Options", "DENY")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    response.headers.setdefault("Permissions-Policy", "geolocation=(), camera=(), microphone=()")
+    response.headers.setdefault("Cache-Control", "no-store")
+    return response
+
+
+def require_internal_token(token: Optional[str]) -> None:
+    """Fail closed for n8n callbacks. No default shared secret is accepted."""
+    expected = settings.internal_api_token
+    if not expected or not token or not secrets.compare_digest(str(token), str(expected)):
+        raise HTTPException(status_code=401, detail="Invalid or missing internal token")
 
 
 @app.exception_handler(RequestValidationError)
@@ -51,7 +77,13 @@ async def pydantic_handler(_: Request, exc: ValidationError):
 
 @app.get("/api/health")
 def health():
-    return {"status": "ok", "version": "1.0.0", "database": str(settings.database_path)}
+    # Do not disclose the absolute filesystem path or credentials.
+    return {
+        "status": "ok",
+        "version": settings.api_version,
+        "database": "sqlite",
+        "mode": settings.active_mode,
+    }
 
 
 @app.get("/api/config")
@@ -194,17 +226,21 @@ def ask_assistant(trip_id: str, body: AssistantQuestion):
 @app.post("/api/n8n/itineraries")
 def save_from_n8n(body: N8nSaveRequest, x_internal_token: Optional[str] = Header(None)):
     """Callback used by the n8n workflow. Requires the shared internal token."""
-    if x_internal_token != settings.internal_api_token:
-        raise HTTPException(status_code=401, detail="Invalid internal token")
+    require_internal_token(x_internal_token)
     request_id = body.request_id or database.new_id("req")
     trip_row = database.get_trip_by_request(request_id)
     if trip_row:
         payload = trip_row["request"]
     else:
-        payload = database.connect().execute("SELECT payload FROM trip_requests WHERE id = ?", (request_id,)).fetchone()
-        payload = __import__("json").loads(payload["payload"]) if payload else {}
+        with database.connect() as conn:
+            row = conn.execute("SELECT payload FROM trip_requests WHERE id = ?", (request_id,)).fetchone()
+        payload = json.loads(row["payload"]) if row else {}
         database.save_request(payload, request_id, source="n8n")
     itinerary = orchestrator.normalize(body.itinerary, payload)
+    try:
+        itinerary = validate_itinerary_plan(itinerary)
+    except Exception as exc:
+        raise HTTPException(status_code=422, detail=f"Invalid structured itinerary: {type(exc).__name__}") from exc
     total = itinerary.get("budget_breakdown", {}).get("total", 0)
     record = {
         "id": itinerary.pop("id", None) or (trip_row["id"] if trip_row else database.new_id("it")),
@@ -215,7 +251,7 @@ def save_from_n8n(body: N8nSaveRequest, x_internal_token: Optional[str] = Header
         "travellers": payload.get("travellers", 1),
         "budget_inr": payload.get("budget_inr", 0),
         "estimated_total": total,
-        "fits_budget": itinerary.get("budget_verdict", {}).get("fits_budget", total <= float(payload.get("budget_inr", 0) or 0)),
+        "fits_budget": (itinerary.get("budget_verdict") or {}).get("fits_budget", total <= float(payload.get("budget_inr", 0) or 0)),
         "mode": body.mode,
         "ai_source": body.ai_source,
         "saved": bool(trip_row and trip_row["saved"]),
@@ -233,7 +269,6 @@ def save_from_n8n(body: N8nSaveRequest, x_internal_token: Optional[str] = Header
 
 @app.post("/api/n8n/errors")
 def log_workflow_error(payload: dict, x_internal_token: Optional[str] = Header(None)):
-    if x_internal_token != settings.internal_api_token:
-        raise HTTPException(status_code=401, detail="Invalid internal token")
+    require_internal_token(x_internal_token)
     database.log_event(payload.get("request_id"), "workflow_error", str(payload.get("error", "unknown"))[:2000])
     return {"status": "logged"}
