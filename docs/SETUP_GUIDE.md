@@ -47,25 +47,43 @@ docker compose up -d n8n
 ```
 
 1. Open `http://localhost:5678`, finish first-time setup.
-2. Import `n8n/travel_itinerary_workflow.json` via **Workflows → Import from File**.
+2. Import the compatibility workflow `n8n/travel_itinerary_workflow.json` via
+   **Workflows → Import from File**. The nine modules in `n8n/workflows/` are
+   optional, separate exports for maintenance and demonstration.
 3. In n8n Settings → Environment (or Compose `environment`), set:
-   - `GEMINI_API_KEY`
-   - `INTERNAL_API_TOKEN` (same value as backend `.env`)
-   - `BACKEND_API_URL` (`http://backend:8000` in Compose; `http://127.0.0.1:8010` for local backend)
+   - `GEMINI_API_KEY` (optional)
+   - `INTERNAL_API_TOKEN` (same value as backend `.env`; no default)
+   - `BACKEND_API_URL` (`http://backend:8000` in Compose; `http://127.0.0.1:8000` locally)
    - `GOOGLE_PLACES_API_KEY` (optional)
    - `N8N_BLOCK_ENV_ACCESS_IN_NODE=false` (required so Code nodes can read env vars)
-   - `GMAIL_ENABLED=true` plus backend SMTP_* variables (optional)
 4. Activate the workflow and copy its webhook URL.
 5. Add `N8N_WEBHOOK_URL=<webhook URL>` to `backend/.env` and restart the backend.
 6. `GET /api/config` should now show `"n8n": true` and `active_mode: "n8n"`.
 
+Email is sent by the backend SMTP integration, not by an n8n Gmail node. Set the
+`SMTP_*` variables to enable it.
+
 ## 5. Optional: full Docker stack
+
+Development stack:
 
 ```bash
 docker compose up --build
 ```
 
-Services: frontend `5173`, backend `8000`, n8n `5678`. SQLite and n8n data persist in named volumes. Set `.env` before starting; Compose reads both `.env` and `backend/.env`.
+Services: frontend `5173`, backend `8000`, n8n `5678`. SQLite and n8n data persist
+in named volumes. Set `.env` before starting; Compose reads both `.env` and
+`backend/.env`.
+
+Production-style local stack:
+
+```bash
+docker compose -f docker-compose.prod.yml up --build
+```
+
+Open `http://localhost:8080`. The frontend is a static nginx image that proxies
+`/api` to the non-root backend image. n8n is behind the `automation` profile and is
+not published publicly. See `docs/DEPLOYMENT_AND_SECURITY.md`.
 
 ## 6. Enabling integrations
 
@@ -74,18 +92,21 @@ Services: frontend `5173`, backend `8000`, n8n `5678`. SQLite and n8n data persi
 | Gemini (direct) | Add `GEMINI_API_KEY` to `backend/.env`, restart backend. `active_mode` becomes `gemini` unless n8n is set. |
 | Gemini (n8n) | Set key in n8n environment; workflow uses `gemini-2.0-flash` by default (`GEMINI_MODEL` override). |
 | Google Places | Set `GOOGLE_PLACES_API_KEY` in both backend (for direct mode) and n8n (for workflow mode). Enable Places API (New) in Google Cloud. |
-| Gmail | In n8n credentials create Gmail OAuth2 credential, select it in the workflow's Gmail node, set `GMAIL_ENABLED=true`. |
 | SMTP email | Set `SMTP_HOST`, `SMTP_PORT` (465 or 587), `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` in `backend/.env`. Restart backend. |
-| Google Sheets | Optional extension: add an n8n Google Sheets credential and an `append` node after Save Itinerary; not required for the core project. |
+| Accounts | Set `AUTH_SECRET` to at least 16 random characters (`openssl rand -hex 32`). Registration/login stay disabled when empty. |
+| Google Sheets | Optional extension only; not wired into the delivered workflow. |
 
 ## 7. Running tests
 
 ```bash
 cd backend
-.venv/bin/python -m pytest ../tests -q
+.venv/bin/python -m pytest ../tests -q      # 53 passed
+cd ../frontend
+npm run build                               # production build
 ```
 
-Sample request bodies for all seven scenarios are in `tests/sample_test_data.json`. Dates are set to December 2026; update them to future dates if running later.
+Sample request bodies are in `tests/sample_test_data.json`. Update any hard-coded
+dates to future dates if you adapt them outside the relative-date fixtures.
 
 ## 8. Troubleshooting
 

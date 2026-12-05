@@ -2,81 +2,142 @@
 
 ## High-level view
 
+```mermaid
+flowchart LR
+    U[User] --> FE[React + Vite + Leaflet]
+    FE -->|REST + optional bearer token| BE[FastAPI routers]
+    BE <--> DB[(SQLite WAL)]
+    BE -->|Tier 1| N8N[n8n compatibility / modular workflows]
+    N8N --> GEO[Open-Meteo geocoding]
+    GEO --> WX[Open-Meteo forecast]
+    N8N --> PL[Google Places optional]
+    N8N --> GM[Gemini optional]
+    N8N -->|save + error callbacks| BE
+    BE -->|Tier 2| GM
+    BE -->|Tier 3| LOCAL[Labelled deterministic estimate]
+    BE --> ML[TF-IDF recommendation engine]
+    BE --> MAP[Nearest-neighbour route estimate]
+    BE --> DOC[PDF / share / assistant]
+    DOC --> FE
 ```
-Browser (React + Vite)
-   │  POST /api/itineraries/generate
-   ▼
-FastAPI backend (validation → orchestrator)
-   ├── SQLite (trip_requests, itineraries, assistant_messages, workflow_events)
-   ├── Open-Meteo geocoding + forecast (live, no key)
-   ├── Optional Google Places (key required)
-   ├── [Tier 1] n8n webhook ──► Gemini API ──► callback /api/n8n/itineraries
-   ├── [Tier 2] direct Gemini API when n8n unavailable
-   └── [Tier 3] deterministic local mock engine when AI unavailable
-   │
-   ▼
-Budget validator/optimizer → normalized JSON → response → dashboard, PDF, email, share
-```
+
+The backend chooses the first available generation tier and records the actual
+source in `mode`/`ai_source`. Weather, Places, route values and recommendations
+are separate evidence so the interface can distinguish live data from estimates.
 
 ## Frontend architecture
-- React 18 with React Router for pages: `/`, `/plan`, `/trip/:id`, `/trips`, `/saved`, `/about`, `/settings`, `/shared/:token`.
-- Vite dev proxy and `VITE_API_BASE_URL` for API routing; no secrets live in the browser.
-- Tailwind CSS utility components defined in `src/index.css` (`glass`, `card`, `btn`, `input`) create the Apple/Airbnb-inspired glassmorphism design.
-- Recharts renders the budget pie chart; Lucide supplies icons.
-- State is local React state; persistence is server-side SQLite. Theme preference is stored in `localStorage`.
+
+- React 18 + Vite 6 with React Router.
+- Pages: `/`, `/plan`, `/trip/:id`, `/dashboard`, `/trips`, `/saved`, `/about`,
+  `/settings`, `/login`, `/shared/:token`.
+- One API client (`src/api/client.js`) sends JSON and an optional bearer token.
+- Authentication state lives in `src/auth/AuthContext.jsx`; the token is stored in
+  `localStorage` under `wanderly-token`.
+- Tailwind utility classes plus shared primitives in `src/components/ui.jsx`
+  provide the glassmorphism design system.
+- Leaflet + OpenStreetMap render the map; Recharts renders budget charts; Lucide
+  supplies icons. Map and budget panels are lazy-loaded.
+- Theme preference is stored in `localStorage`; server data is never persisted in
+  the browser except for the bearer token.
 
 ## Backend modules
+
 | Module | Responsibility |
 | --- | --- |
-| `config.py` | Lazy environment reads, `.env` loader, public (secret-free) configuration |
-| `models.py` | Pydantic request models, enums, field and model validators |
-| `validation.py` | Domain checks (supported destination, date window, numeric ranges) |
-| `database.py` | Thread-safe SQLite helpers, JSON column decoding, share tokens |
-| `weather.py` | Open-Meteo geocoding alias map + forecast, explicit failure notes |
-| `places.py` | Optional Google Places API (New) text search |
-| `gemini.py` | Gemini `generateContent` with `responseMimeType: application/json` |
-| `mock_engine.py` | Curated destination data, activity templates, distance-based estimates |
-| `optimizer.py` | Budget verdict, cheaper substitutions, recalculation and recommendations |
-| `orchestrator.py` | Three-tier pipeline, normalization, warnings, persistence |
+| `main.py` | FastAPI composition, lifespan, CORS, security headers, error envelopes |
+| `deps.py` | Optional/required user dependencies, trip ownership, internal-token check |
+| `routers/auth_routes.py` | Optional registration, login and profile |
+| `routers/itineraries.py` | Generate, list, get, save, route, replan, PDF, email, share, assistant |
+| `routers/recommendations.py` | Standalone explainable recommendations |
+| `routers/n8n.py` | Protected n8n save and error callbacks |
+| `config.py` | Lazy environment reads, `.env` loader, secret-free public configuration |
+| `models.py` | Pydantic request models, enums, field/model validators |
+| `validation.py` | Domain checks (destination, date window, numeric ranges) |
+| `database.py` | SQLite persistence, WAL, additive migration, ownership filters |
+| `auth.py` | PBKDF2-SHA256 passwords and HMAC bearer tokens |
+| `weather.py` | Open-Meteo geocoding aliases + forecast with explicit failure notes |
+| `places.py` | Optional Google Places API (New) with cache and rate limit |
+| `gemini.py` | Gemini `generateContent` with timeout, retries and JSON parsing |
+| `mock_engine.py` | Curated destination data and deterministic estimates |
+| `ml/recommender.py` | TF-IDF/cosine ranking with component scores and reasons |
+| `ml/evaluate.py` | Offline precision/recall/NDCG evaluation harness |
+| `route_optimizer.py` | Coordinate enrichment, nearest-neighbour ordering, route estimate |
+| `optimizer.py` | Budget verdict, substitutions, per-person/per-day insights |
+| `orchestrator.py` | Three-tier generation pipeline, normalization, persistence |
+| `schemas/` | Structured itinerary and recommendation contracts |
 | `pdf.py` | ReportLab PDF document builder |
 | `emailer.py` | SMTP SSL/STARTTLS delivery with PDF attachment |
-| `main.py` | FastAPI routes, CORS, error handlers, assistant and n8n callbacks |
 
 ## Database schema (SQLite)
+
 - `trip_requests(id, created_at, payload, source)`
-- `itineraries(id, request_id, destination, ..., itinerary JSON, weather JSON, places JSON, data_quality JSON, warnings JSON, saved, share_token)`
+- `users(id, email UNIQUE NOCASE, name, password_hash, created_at)`
+- `itineraries(id, request_id, user_id, created_at, destination, ..., itinerary JSON,
+  weather JSON, places JSON, data_quality JSON, warnings JSON, saved, share_token)`
 - `assistant_messages(id, itinerary_id, role, message, created_at)`
 - `workflow_events(id, request_id, event_type, detail, created_at)`
 
-WAL mode and a write lock are used for concurrent local development.
+WAL mode, `synchronous=NORMAL`, indexes and foreign keys are enabled. The `users`
+table and `itineraries.user_id` column are added additively on startup so an older
+database keeps its rows. SQLite remains a single-writer deployment; PostgreSQL is
+documented future work for multiple backend replicas.
 
 ## Data flow — request lifecycle
-1. User submits the form; frontend validates required fields and posts JSON.
-2. FastAPI validates with Pydantic (422 with field-level messages) then domain validation.
-3. Weather is fetched for the destination (aliases: Coorg→Madikeri, Goa→Panjim); forecast dates are used when within Open-Meteo's horizon, otherwise a clearly-labelled current outlook.
-4. Places are fetched only when `GOOGLE_PLACES_API_KEY` exists.
-5. Orchestrator tries n8n, then Gemini, then mock. Every failure is appended to `warnings`.
-6. Returned JSON is normalized into the documented itinerary schema.
-7. Budget validator recomputes totals and applies reductions if needed; `fits_budget` is authoritative.
-8. Record is persisted; response returns trip with mode, data-quality flags and warnings.
-9. Frontend renders status banner, overview, chart, timeline and tools.
+
+1. The planner posts JSON. Optional account ownership is carried by a bearer token.
+2. FastAPI/Pydantic validation returns 422 with field-level errors before any
+   external call; domain validation checks destination, dates and ranges.
+3. Weather is fetched from Open-Meteo. Forecast dates inside the API horizon use
+   the forecast; otherwise the response carries a clearly labelled current outlook.
+4. Google Places is called only when a key is configured.
+5. The orchestrator tries n8n, then direct Gemini, then the deterministic local
+   engine. Every failure is appended to `warnings`.
+6. The itinerary is normalized to the structured schema, then recommendations,
+   budget insights and route estimates are attached transparently.
+7. The record is persisted with its owner (if any), mode and data-quality flags.
+8. The frontend renders the status banner, overview, map, timeline, budget,
+   recommendations, replan panel and companion assistant.
 
 ## Error handling strategy
+
 | Failure | Behaviour |
 | --- | --- |
-| Missing/invalid field | 422 with friendly list; no external calls |
-| Unsupported destination | 422 with supported-destination list |
-| Weather API unreachable | `weather.available = false`, warning, no assumed conditions |
-| Gemini HTTP error | Warning + next fallback tier |
-| n8n webhook down | Warning + Gemini or mock fallback |
+| Missing/invalid field | 422 with a friendly list; no external calls |
+| Unsupported destination | 422 with the supported-destination list |
+| Weather unreachable | `weather.available = false`, warning, no assumed conditions |
+| Gemini HTTP/parse error | Warning + next fallback tier |
+| n8n webhook down | Warning + Gemini or local fallback |
+| Places unavailable | Empty places + warning; no invented ratings |
 | SMTP unconfigured | 503 with setup instructions, no fake success |
-| n8n callback without token | 401 |
+| n8n callback token missing/wrong | 401; callbacks fail closed |
+| Invalid/expired account token | 401; never downgraded to anonymous |
+| Foreign trip id | 404; does not confirm that the trip exists |
+| Oversized request body | 413 before route handling |
 
 ## Security
-- Keys read only server-side from environment; `/api/config` returns booleans, not values.
-- Internal n8n→backend endpoints require `X-Internal-Token`.
-- CORS is permissive for the academic demo; production should restrict origins.
-- Shared links use random URL-safe tokens; no account data is exposed.
+
+- Secrets are read server-side only; `/api/config` returns booleans, never values.
+- Internal n8n callbacks require `X-Internal-Token`; no insecure default exists.
+- CORS is restricted to `CORS_ORIGINS`; the default allowlist contains local Vite
+  origins only.
+- Security headers are added by FastAPI and by the nginx production image.
+- Accounts are optional and fail closed when `AUTH_SECRET` is missing or shorter
+  than 16 characters. Anonymous planning remains available.
+- Passwords use PBKDF2-HMAC-SHA256 with 260,000 iterations and a random salt.
+- Tokens are HMAC-SHA256 signed with expiry; account-owned trips are visible only
+  to their owner, and share links expose the plan without `user_id` or email.
+- There is no general request rate limiting, email verification, password reset or
+  refresh-token rotation yet; these are listed as future work.
 
 ## Deployment view
-Docker Compose defines `backend` (Python 3.12), `frontend` (Node 22) and `n8n` (official image) with named volumes for SQLite and n8n data. On a clean machine the ports are 8000, 5173 and 5678 respectively.
+
+- Development: `docker-compose.yml` mounts source and runs the Vite dev server,
+  FastAPI and n8n on ports 5173, 8000 and 5678.
+- Production-style local stack: `docker-compose.prod.yml` builds a non-root backend
+  image and an nginx frontend image, serves the SPA on port 8080 and proxies `/api`
+  to the backend. The backend port is published on loopback only. n8n is behind the
+  `automation` profile and is not publicly exposed.
+- CI (`.github/workflows/ci.yml`) runs the 53-test backend suite, the frontend
+  production build and Docker Compose configuration validation.
+- SQLite and n8n data live in named volumes. Multi-node production requires
+  PostgreSQL, shared rate-limit/session state and TLS termination.

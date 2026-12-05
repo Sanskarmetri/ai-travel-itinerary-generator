@@ -1,5 +1,12 @@
 # Phase 1 — Technical Audit: AI Travel Companion 2.0
 
+> **Historical baseline.** This audit records the state of the original v1
+> application before the 2.0 work. Findings such as missing authentication,
+> wildcard CORS and unvalidated AI output were subsequently addressed. For current
+> behaviour and verified test counts, read `README.md`,
+> `docs/DEPLOYMENT_AND_SECURITY.md` and `docs/TESTING_REPORT.md`. The findings below
+> are intentionally retained as evidence of the starting point.
+
 **Audit date:** 4 December 2026  
 **Repository:** `Sanskarmetri/ai-travel-itinerary-generator`  
 **Branch audited:** `main` at `3a97bffdd7609b53345001f19dabc01f96006f87`  

@@ -1,57 +1,100 @@
 # Project Overview
 
 ## Title
-AI-Based Travel Itinerary Generator using n8n and Generative AI
+**Wanderly 2.0 — AI Travel Companion**
+
+Originally submitted as *AI-Based Travel Itinerary Generator using n8n and Generative AI*.
 
 ## Problem statement
-Planning a trip requires comparing routes, weather, local attractions, food, accommodation and costs. Doing this manually is slow and often produces unrealistic schedules or budgets. This project automates the process with a web-based application and an n8n workflow that coordinates validation, external APIs and a generative AI model.
+Planning a trip requires comparing destinations, weather, attractions, food,
+accommodation, travel time and cost. Doing this manually is slow and often produces
+unrealistic schedules or budgets. This project turns a short trip brief into a
+validated, day-wise plan with transparent estimates, an interactive map, explainable
+recommendations and optional account storage.
 
 ## Objectives
-1. Build a responsive travel-planning dashboard with React, Vite, Tailwind CSS and Lucide icons.
-2. Collect all trip inputs: starting location, destination, start date, days, travellers, budget (INR), travel type, transport, interests, accommodation and extra requirements.
-3. Create a REST API with FastAPI, strict Pydantic validation and SQLite persistence.
-4. Design an exportable n8n workflow using webhook, code, IF, HTTP Request, respond-to-webhook and Gmail nodes.
-5. Engineer a Gemini system prompt that returns strictly structured JSON and respects budget, travel time, traveller count and weather.
-6. Detect and correct budget mismatches without ever claiming an unaffordable plan fits.
-7. Provide PDF export, email delivery, saved trips, sharing and a follow-up assistant.
-8. Test all required scenarios and document the system for engineering submission.
+1. Build a premium responsive interface with React, Vite, Tailwind CSS, Lucide and Leaflet.
+2. Collect origin, destination, dates, duration, travellers, budget (INR), travel
+   type, transport, interests, accommodation and additional requirements.
+3. Expose a documented FastAPI REST API with Pydantic/domain validation, SQLite
+   persistence and optional accounts.
+4. Provide an exportable 30-node n8n compatibility workflow plus nine modular
+   workflow exports for intake, research, generation, recommendations, budget,
+   verification, delivery, replanning and error handling.
+5. Engineer a Gemini prompt that requests strictly structured JSON and respects
+   budget, travel time, traveller count and weather.
+6. Never claim an unaffordable plan fits; recompute category totals and show the
+   actual fit verdict.
+7. Provide weather-aware planning, interactive maps, PDF export, email delivery,
+   saved trips, sharing, replanning and a follow-up assistant.
+8. Add explainable content-based recommendations with an offline evaluation.
+9. Test the system, document limitations honestly and preserve the academic report,
+   screenshots, video and workflow evidence.
 
 ## Scope and deliverables
+
 | Area | Delivered |
 | --- | --- |
-| Frontend | Landing, planner form, itinerary dashboard, previous trips, saved trips, about, settings, shared view |
-| Backend | 16 REST endpoints, validation, error handlers, SQLite schema, PDF, SMTP, sharing, assistant |
-| Automation | 30-node n8n workflow JSON with error trigger and credential-free configuration |
-| AI | Strict system prompt, structured JSON parsing, n8n HTTP integration and direct Gemini fallback |
-| Data | Open-Meteo live weather; optional Google Places; deterministic mock engine clearly labelled |
-| Testing | 22 pytest tests plus manual curl/browser verification |
-| Docs | Seven required Markdown documents, sample payloads, .env.example, Docker Compose |
+| Frontend | Landing page, advanced planner, itinerary dashboard, companion dashboard, trips, saved trips, login, settings, about and shared view |
+| Backend | 19 REST endpoints across auth, itineraries, recommendations, health/config and n8n callbacks; modular routers; structured errors |
+| Automation | Original 30-node compatibility workflow + nine modular n8n exports |
+| AI | Strict prompt, structured JSON parsing, n8n path, direct Gemini fallback and labelled local engine |
+| ML | TF-IDF/cosine ranker over 42 attractions in six destinations, component scores, reasons and offline evaluation |
+| Data | Live Open-Meteo weather, optional Google Places, SQLite WAL persistence, optional account ownership |
+| Delivery | ReportLab PDF, share links, SMTP email when configured, production-style Docker images and nginx |
+| Testing | 53 pytest cases, frontend production build, static n8n validation, database-migration check and local HTTP smoke test |
+| Docs | README, architecture, API, deployment/security, testing, ML evaluation and technical audit |
 
 ## Methodology
-- **Phase 1–2:** environment inspection, architecture and project scaffolding.
-- **Phase 3–4:** frontend components/pages and FastAPI backend with SQLite.
-- **Phase 5–6:** n8n workflow JSON generated from `scripts/build_n8n_workflow.py`; Gemini prompt embedded in both n8n and backend.
-- **Phase 7:** budget validation/optimization module with honest verdicts.
-- **Phase 8:** Open-Meteo (live), Google Places (optional), Gmail/SMTP (optional), maps links (keyless).
-- **Phase 9:** automated and manual tests, fixes for all failures.
-- **Phase 10–11:** documentation and live server verification.
+
+- **Audit and baseline:** inspected the working v1 application, identified real
+  integration gaps and preserved the report/screenshots/video/demo evidence.
+- **Validation and AI hardening:** structured itinerary schema, Gemini retries and
+  timeouts, Places service, restricted CORS, security headers and fail-closed n8n
+  callbacks.
+- **ML and maps:** content-based recommendation engine, offline evaluation, route
+  heuristic, Leaflet map and recommendation API/UI.
+- **2.0 product work:** landing page, companion dashboard, advanced planner,
+  enriched budgets, richer PDF, optional accounts and per-account trip isolation.
+- **Orchestration and delivery:** modular API routers, real replanning, nine n8n
+  modules, production Dockerfiles, CI and updated documentation.
 
 ## Key design decision: honest fallbacks
-The system implements three execution modes and labels the AI source inside each one:
 
-1. **n8n mode** — the published n8n workflow executes the request end-to-end. `ai_source` is `"gemini"` when a key is configured in n8n, or `"local_estimate"` with an explicit warning when it is not. The backend fallback is not used when the webhook responds.
-2. **gemini mode** — direct Gemini call from the backend when n8n is absent.
-3. **mock mode** — deterministic local estimation engine, explicitly labelled in the UI and API (`mode: "mock"`, `ai_source: "local_mock"`).
+The system implements three generation tiers and records which one actually ran:
 
-Failures at any upper tier produce a warning string in the response instead of silently substituting or inventing data. Open-Meteo weather is real when reachable; Places, hotel availability and opening hours are never invented. The UI status banner distinguishes a real n8n execution that used a local estimate from an actual Gemini generation and from backend mock mode.
+1. **n8n mode** — the webhook workflow executes the request. `ai_source` is
+   `"gemini"` only when a key is configured in n8n; otherwise it returns a labelled
+   local estimate with an explicit warning.
+2. **Gemini mode** — direct backend call when n8n is absent and a key exists.
+3. **Local mode** — deterministic estimation engine, labelled `mode: "mock"` and
+   `ai_source: "local_mock"`.
+
+Failures at any upper tier append a warning instead of silently inventing data.
+Open-Meteo weather is live when reachable. Google Places, hotel availability,
+opening hours and prices are not invented. The UI banner distinguishes genuine
+n8n execution, Gemini generation and local estimation.
+
+Route distances are straight-line Haversine × 1.25 heuristics with no live traffic
+or turn-by-turn routing. Recommendation metrics come from a small synthetic
+evaluation with editorial labels, not real-user behaviour.
 
 ## Applications of the project
 - Demonstration of low-code orchestration (n8n) with generative AI.
-- Teaching example for REST API design, structured output parsing and optimistic UI states.
-- Base for a commercial trip planner once real API credentials and booking integrations are added.
+- Teaching example for REST API design, structured output parsing, account
+  isolation, explainable ML and honest integration states.
+- Base for a commercial trip planner once live booking, pricing and routing APIs
+  are added.
 
 ## Limitations
-- Mock mode covers six curated Indian destinations; unsupported destinations are rejected with a clear message.
-- Prices in mock mode are deterministic estimates derived from distance/accommodation models, not scraped live prices.
-- Google Sheets is documented as optional but not wired as a node; the workflow persists to the project API/SQLite instead.
-- Screenshots folder contains capture instructions because no desktop browser was connected in the build environment.
+- The local engine covers six curated Indian destinations; unsupported destinations
+  are rejected with a clear message.
+- Prices are deterministic estimates, not live quotes.
+- Gemini, Google Places and SMTP are not configured in the submitted environment;
+  their success paths are not claimed as live-verified.
+- The modular n8n exports are statically validated, not claimed as live-executed.
+- SQLite is single-node; PostgreSQL is documented future work for multiple replicas.
+- No email verification, password reset, OAuth, refresh-token rotation or general
+  rate limiting yet.
+- Screenshots and the demonstration video are the genuine v1 captures; the 2.0 UI
+  is covered by tests and the production build, not by fabricated new screenshots.
