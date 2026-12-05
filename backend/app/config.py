@@ -181,8 +181,11 @@ class Settings:
             "features": {
                 "structured_ai_validation": True,
                 "places_cache": bool(self.google_places_key),
-                "ml_recommendations": False,
-                "maps": False,
+                "ml_recommendations": True,
+                "ml_model": "content-tfidf-v1",
+                "maps": True,
+                "map_provider": "OpenStreetMap tiles via Leaflet",
+                "route_estimates": "nearest-neighbour heuristic over Haversine distances",
                 "authentication": False,
             },
         }

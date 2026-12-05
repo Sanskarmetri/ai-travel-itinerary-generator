@@ -6,5 +6,12 @@ from .itinerary import (
     ItineraryPlan,
     validate_itinerary_plan,
 )
+from .recommendation import RecommendationRequest
 
-__all__ = ["ItineraryActivity", "ItineraryDay", "ItineraryPlan", "validate_itinerary_plan"]
+__all__ = [
+    "ItineraryActivity",
+    "ItineraryDay",
+    "ItineraryPlan",
+    "RecommendationRequest",
+    "validate_itinerary_plan",
+]

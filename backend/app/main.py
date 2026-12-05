@@ -12,12 +12,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
 from pydantic import ValidationError
 
-from . import database, emailer, gemini, orchestrator
+from . import database, emailer, gemini, orchestrator, route_optimizer, weather as weather_api
 from .config import settings
+from .ml.recommender import recommend
 from .models import AssistantQuestion, EmailRequest, N8nSaveRequest, TripRequest, as_dict
 from .pdf import build_pdf
 from .prompts import build_assistant_prompt
 from .schemas.itinerary import validate_itinerary_plan
+from .schemas.recommendation import RecommendationRequest
 from .validation import validate_trip_context
 
 
@@ -91,6 +93,22 @@ def public_config():
     return settings.public_config()
 
 
+@app.post("/api/recommendations")
+def recommendations(body: RecommendationRequest):
+    """Standalone explainable recommendations.
+
+    This endpoint is independent of itinerary generation and can be tested
+    directly. It uses the same deterministic ranker embedded in generated trips.
+    """
+    payload = body.model_dump()
+    weather_data = None
+    if body.include_weather:
+        weather_data = weather_api.get_weather(
+            body.destination, body.duration_days, None
+        )
+    return recommend(payload, weather_data, limit=body.limit)
+
+
 @app.post("/api/itineraries/generate")
 def generate(payload: TripRequest):
     data = as_dict(payload)
@@ -129,6 +147,41 @@ def toggle_saved(trip_id: str):
     if saved is None:
         raise HTTPException(status_code=404, detail="Itinerary not found")
     return {"saved": saved}
+
+
+@app.post("/api/itineraries/{trip_id}/optimize-route")
+def optimize_route(trip_id: str):
+    """Apply the transparent nearest-neighbour route heuristic.
+
+    This is a genuine deterministic reordering of coordinate-bearing stops.
+    It does not claim live traffic or actual road routing.
+    """
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    itinerary = trip.get("itinerary") or {}
+    request_payload = trip.get("request") or {}
+    route_optimizer.apply_optimized_order(
+        itinerary,
+        request_payload,
+        trip.get("places") or [],
+    )
+    route = itinerary.get("route") or {}
+    if not route.get("available"):
+        raise HTTPException(status_code=422, detail=route.get("note") or "No route could be estimated")
+    trip["itinerary"] = itinerary
+    quality = trip.get("data_quality") or {}
+    quality["route"] = {
+        "available": True,
+        "method": route.get("method"),
+        "distance_km": route.get("total_distance_km"),
+        "estimated_minutes": route.get("estimated_minutes"),
+        "applied": True,
+    }
+    trip["data_quality"] = quality
+    database.save_itinerary(trip)
+    updated = database.get_trip(trip_id)
+    return {"trip": updated, "route": route}
 
 
 @app.get("/api/itineraries/{trip_id}/pdf")
@@ -237,6 +290,7 @@ def save_from_n8n(body: N8nSaveRequest, x_internal_token: Optional[str] = Header
         payload = json.loads(row["payload"]) if row else {}
         database.save_request(payload, request_id, source="n8n")
     itinerary = orchestrator.normalize(body.itinerary, payload)
+    route_optimizer.enrich_itinerary(itinerary, payload, body.places or [])
     try:
         itinerary = validate_itinerary_plan(itinerary)
     except Exception as exc:

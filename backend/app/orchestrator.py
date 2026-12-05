@@ -5,8 +5,10 @@ import httpx
 
 from . import database, gemini, mock_engine, places as places_api, weather as weather_api
 from .config import settings
+from .ml.recommender import MODEL_VERSION, recommend
 from .optimizer import optimize_budget
 from .prompts import build_user_prompt
+from .route_optimizer import enrich_itinerary
 from .schemas.itinerary import validate_itinerary_plan
 from .validation import timestamp
 
@@ -78,6 +80,24 @@ def normalize(itinerary: dict, request: dict) -> dict:
         data["places_to_visit"] = [a["place"] for d in days for a in d["activities"] if a["place"] not in ("Local lunch break", "Evening viewpoint / relaxed walk")]
     data.setdefault("cost_disclaimer", "All costs are estimates. Prices, availability and opening hours are not verified.")
     return data
+
+
+def _attach_recommendations(itinerary: dict, payload: dict, weather_data: dict) -> dict:
+    """Attach deterministic, explainable ML recommendations without blocking generation."""
+    try:
+        result = recommend(payload, weather_data, limit=6)
+        itinerary["recommendations"] = result.get("recommendations") or []
+        itinerary["recommendation_model"] = result.get("model") or {"version": MODEL_VERSION}
+        itinerary["recommendation_note"] = result.get("note") or result.get("disclaimer")
+        return result
+    except Exception as exc:
+        itinerary["recommendations"] = []
+        itinerary["recommendation_model"] = {"version": MODEL_VERSION}
+        itinerary["recommendation_note"] = (
+            f"Recommendation engine unavailable ({type(exc).__name__}); "
+            "no recommendations were generated."
+        )
+        return {"recommendations": [], "note": itinerary["recommendation_note"]}
 
 
 def _n8n_generate(payload: dict, request_id: str) -> tuple[dict | None, dict, list, list, str, str, dict]:
@@ -157,6 +177,8 @@ def generate(payload: dict) -> dict:
         itinerary = mock_engine.build_itinerary(payload, weather_data)
 
     itinerary = optimize_budget(itinerary, payload)
+    recommendation_result = _attach_recommendations(itinerary, payload, weather_data)
+    enrich_itinerary(itinerary, payload, places_data)
     try:
         itinerary = validate_itinerary_plan(itinerary)
     except Exception as exc:
@@ -166,6 +188,8 @@ def generate(payload: dict) -> dict:
         )
         mode, ai_source = "mock", "local_mock"
         itinerary = optimize_budget(mock_engine.build_itinerary(payload, weather_data), payload)
+        recommendation_result = _attach_recommendations(itinerary, payload, weather_data)
+        enrich_itinerary(itinerary, payload, places_data)
         itinerary = validate_itinerary_plan(itinerary)
 
     if not weather_data.get("available"):
@@ -174,12 +198,28 @@ def generate(payload: dict) -> dict:
         warnings.append(places_quality.get("note", "Google Places data unavailable; place suggestions are not API-verified."))
 
     ai_usage = itinerary.get("ai_usage") if isinstance(itinerary.get("ai_usage"), dict) else None
+    recommendations = itinerary.get("recommendations") or []
+    route = itinerary.get("route") or {}
     data_quality.update(
         {
             "places_source": places_quality.get("source"),
             "places_cache": places_quality.get("cache"),
             "places_categories": places_quality.get("categories") or [],
             "ai_usage": ai_usage,
+            "ml_recommendations": {
+                "available": bool(recommendations),
+                "count": len(recommendations),
+                "model_version": (itinerary.get("recommendation_model") or {}).get("version", MODEL_VERSION),
+                "note": itinerary.get("recommendation_note"),
+                "type": "content-based ranking; not trained on user behaviour",
+            },
+            "route": {
+                "available": bool(route.get("available")),
+                "method": route.get("method"),
+                "distance_km": route.get("total_distance_km"),
+                "estimated_minutes": route.get("estimated_minutes"),
+                "applied": bool(route.get("applied")),
+            },
         }
     )
 

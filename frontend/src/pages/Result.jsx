@@ -9,8 +9,10 @@ import StatusBanner from '../components/StatusBanner.jsx'
 import BudgetPanel from '../components/BudgetPanel.jsx'
 import DayTimeline from '../components/DayTimeline.jsx'
 import AssistantPanel from '../components/AssistantPanel.jsx'
+import RecommendationPanel from '../components/RecommendationPanel.jsx'
+import MapPanel from '../components/MapPanel.jsx'
 
-const tabs = ['Overview', 'Day-wise', 'Budget', 'Tips', 'Assistant']
+const tabs = ['Overview', 'Map', 'Day-wise', 'Budget', 'Tips', 'Assistant']
 
 export default function Result() {
   const { id } = useParams()
@@ -90,6 +92,7 @@ export default function Result() {
               <div className="rounded-2xl bg-slate-50 p-4 dark:bg-white/5"><p className="text-xs text-slate-500">Est. cost / person</p><p className="text-lg font-bold">{inr((it.budget_breakdown?.total || 0) / Math.max(1, req.travellers))}</p></div>
             </div></Card>
             <Card><div className="flex items-center gap-2"><MapPin className="text-coral" size={18} /><h2 className="text-lg font-bold">Places to visit</h2></div><div className="mt-4 flex flex-wrap gap-2">{(it.places_to_visit || it.daily_itinerary?.flatMap((d) => d.activities?.map((a) => a.place)) || []).slice(0, 20).map((p, i) => <a key={`${p}-${i}`} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p}, ${it.destination}`)}`} target="_blank" rel="noreferrer" className="chip border-ocean/20 bg-ocean/5 text-ocean hover:bg-ocean/10 dark:text-teal-300"><ExternalLink size={11} /> {p}</a>)}</div></Card>
+            <RecommendationPanel itinerary={it} />
             <Card><div className="flex items-center gap-2"><UtensilsCrossed className="text-coral" size={18} /><h2 className="text-lg font-bold">Food & stay suggestions</h2></div><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><p className="label">Food recommendations</p><ul className="muted list-inside list-disc space-y-1">{(it.food_recommendations || []).map((f) => <li key={f}>{f}</li>)}</ul></div><div><p className="label">Accommodation</p><ul className="muted list-inside list-disc space-y-1">{(it.accommodation_suggestions || []).map((f) => <li key={f}>{f}</li>)}</ul></div></div><p className="mt-4 text-[11px] text-slate-400">Suggestions are AI-generated and are not verified availability or bookings.</p></Card>
           </div>
           <div className="space-y-5">
@@ -100,6 +103,7 @@ export default function Result() {
         </div>
       )}
 
+      {tab === 'Map' && <MapPanel trip={trip} onOptimized={setTrip} />}
       {tab === 'Day-wise' && <DayTimeline days={it.daily_itinerary || []} destination={it.destination || req.destination} />}
       {tab === 'Budget' && <BudgetPanel itinerary={it} budget={req.budget_inr} />}
       {tab === 'Tips' && (
