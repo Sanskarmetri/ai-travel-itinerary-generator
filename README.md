@@ -1,305 +1,325 @@
-# AI Travel Itinerary Generator using n8n and Generative AI
+# Wanderly 2.0 · AI Travel Companion
 
-A full-stack academic project that turns a short trip brief into a practical, budget-aware, day-wise travel plan. The system combines a **React** dashboard, a validated **FastAPI** backend, **SQLite** persistence and a published **n8n** workflow that coordinates weather, optional Google Places enrichment and optional Gemini generation.
+**AI Travel Companion 2.0** is a full-stack travel-planning platform built on the
+original academic **AI Travel Itinerary Generator**. It keeps the React/Vite,
+FastAPI, n8n, SQLite and Docker architecture while adding an explainable
+recommendation engine, interactive maps, account-owned trips, a companion
+dashboard, weather-aware planning, richer budgets, PDF/email delivery and
+modular n8n workflows.
 
 [![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=white)](frontend/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-Python%203.12-009688?logo=fastapi&logoColor=white)](backend/)
-[![n8n](https://img.shields.io/badge/n8n-workflow-EA4B71?logo=n8n&logoColor=white)](n8n/)
+[![n8n](https://img.shields.io/badge/n8n-workflows-EA4B71?logo=n8n&logoColor=white)](n8n/)
 [![SQLite](https://img.shields.io/badge/SQLite-persistence-003B57?logo=sqlite&logoColor=white)](database/schema.sql)
-[![Vite](https://img.shields.io/badge/Vite-6-646CFF?logo=vite&logoColor=white)](frontend/)
-[![Tests](https://img.shields.io/badge/tests-23%20passed-brightgreen)](docs/TESTING_REPORT.md)
+[![Tests](https://img.shields.io/badge/tests-53%20passed-brightgreen)](tests/)
 [![Report](https://img.shields.io/badge/report-25%20pages-blue)](submission/report/final_report.pdf)
 [![Academic](https://img.shields.io/badge/ML%20Lab-24CIL57-purple)](submission/report/final_report.pdf)
 
-> **Honest integration status:** the n8n workflow is configured and was verified end-to-end on this machine. **Gemini, Google Places and SMTP/email are not configured** because no valid credentials were supplied; the application labels those paths explicitly as unavailable or as a local estimate. Live weather comes from the keyless Open-Meteo API. Do not read this README as a claim that paid AI or email features work without keys.
+> **Honest integration status.** The n8n compatibility workflow was previously
+> executed end-to-end on this machine (execution #18). **Gemini, Google Places and
+> SMTP are not configured in the submitted environment** because no valid
+> credentials were supplied. Every unavailable path is labelled and falls back
+> explicitly. The new modular n8n exports are structurally validated by tests but
+> have **not** been claimed as live-executed. Open-Meteo weather and
+> OpenStreetMap tiles are keyless public services.
 
 ---
 
 ## Table of contents
 
-1. [Introduction](#1-introduction)
-2. [Problem statement](#2-problem-statement)
-3. [Objectives](#3-objectives)
-4. [Features](#4-features)
-5. [Technology stack](#5-technology-stack)
-6. [System architecture](#6-system-architecture)
-7. [n8n workflow explanation](#7-n8n-workflow-explanation)
-8. [Frontend and backend integration](#8-frontend-and-backend-integration)
-9. [API configuration](#9-api-configuration)
-10. [Installation on macOS](#10-installation-on-macos)
-11. [Environment variable setup](#11-environment-variable-setup)
-12. [How to run the application](#12-how-to-run-the-application)
-13. [Screenshots and demonstration](#13-screenshots-and-demonstration)
+1. [What is new in 2.0](#1-what-is-new-in-20)
+2. [Screenshots and evidence](#2-screenshots-and-evidence)
+3. [Features](#3-features)
+4. [Architecture](#4-architecture)
+5. [Recommendation engine](#5-recommendation-engine)
+6. [Maps and route estimates](#6-maps-and-route-estimates)
+7. [n8n workflows](#7-n8n-workflows)
+8. [API](#8-api)
+9. [Authentication and privacy](#9-authentication-and-privacy)
+10. [Installation](#10-installation)
+11. [Environment variables](#11-environment-variables)
+12. [Running the app](#12-running-the-app)
+13. [Tests and verification](#13-tests-and-verification)
 14. [Project structure](#14-project-structure)
-15. [Known limitations](#15-known-limitations)
-16. [Future enhancements](#16-future-enhancements)
-17. [Academic project information](#17-academic-project-information)
+15. [Limitations](#15-limitations)
+16. [Future work](#16-future-work)
+17. [Academic information](#17-academic-information)
 18. [Submission package](#18-submission-package)
 
 ---
 
-## 1. Introduction
+## 1. What is new in 2.0
 
-Travel planning usually means stitching together transport, stay, food, attractions, weather and cost from several unrelated sources. Generic AI chat answers can be fluent but may invent prices, opening hours or availability. This project explores a more controlled approach: **n8n acts as the central integration and control layer**, and every stage returns structured data that the backend can validate and store.
+| Area | Added in 2.0 |
+| --- | --- |
+| Experience | New landing page, companion dashboard, advanced planner presets, live trip summary, account menu, light/dark theme |
+| Recommendations | Genuine content-based TF-IDF/cosine ranker with component scores, explanations, offline evaluation and API |
+| Maps | Leaflet + OpenStreetMap tabs, markers, route polyline, distance/time estimates and reordering action |
+| Planning | Weather context, per-person/per-day budget insight, category percentages, data-quality signals |
+| Accounts | Optional registration/login, PBKDF2 password hashing, HMAC bearer tokens, per-account trip isolation |
+| Replanning | New backend endpoint and UI that generates a revised itinerary while preserving the original |
+| Documents | Richer PDF with budget metrics, route summary, weather, recommendations and truthfulness notes |
+| Backend | Router-based API composition, shared dependencies, WAL mode, additive migration, richer n8n callbacks |
+| n8n | Nine modular workflow exports covering intake, research, generation, recommendations, budget, verification, delivery, replanning and errors |
+| Delivery | CI workflow, production-style Dockerfiles and nginx bundle, deployment/security documentation |
 
-A user fills in a planner form (origin, destination, dates, duration, travellers, budget, travel style, transport, interests and accommodation). The React frontend sends the request to FastAPI. FastAPI validates it, calls the published n8n webhook, and normalises the response. The n8n workflow validates again, geocodes the destination, fetches live weather, checks optional Places and Gemini configuration, builds a structured itinerary, validates the budget and saves the result through an internal callback. If n8n is unavailable, the backend can use direct Gemini or a clearly labelled deterministic estimate, so the UI still works and every fallback is disclosed.
+The original 30-node compatibility workflow and the existing final report remain
+in place.
 
-## 2. Problem statement
+## 2. Screenshots and evidence
 
-Manual itinerary planning is time-consuming and fragmented. Users must compare routes, weather, attractions, food, accommodation and cost across multiple websites, then fit them into one budget. Unstructured AI output adds a second problem: it can sound authoritative while containing unverified prices or hours.
+All screenshots below were captured from the running local services on
+**30 November 2026**. Full-size files are in
+[`submission/evidence/screenshots/`](submission/evidence/screenshots/).
 
-The project addresses both issues by:
+| n8n workflow canvas | n8n execution history |
+| --- | --- |
+| ![n8n workflow canvas](submission/evidence/screenshots/fresh_03_n8n_workflow_editor.png) | ![n8n executions](submission/evidence/screenshots/fresh_06_n8n_executions.png) |
+| **Execution #18 — Coorg** | **Backend configuration** |
+| ![n8n execution 18](submission/evidence/screenshots/fresh_07_n8n_execution_18.png) | ![backend config](submission/evidence/screenshots/fresh_11_backend_config.png) |
 
-- collecting a complete trip brief in one form;
-- orchestrating external data and AI steps in a visible n8n workflow;
-- requiring structured JSON rather than free-form prose;
-- validating and optimising the budget instead of pretending every plan fits;
-- reporting the difference between live data, AI output and local estimates;
-- persisting every result so it can be reviewed, shared or exported as a PDF.
+| Trip planner (original UI) | Generated Coorg itinerary (original UI) |
+| --- | --- |
+| ![React trip planner](submission/evidence/screenshots/fresh_09_frontend_planner.png) | ![Generated Coorg itinerary](submission/evidence/screenshots/fresh_10_coorg_itinerary.png) |
 
-## 3. Objectives
+Additional captures: [n8n overview](submission/evidence/screenshots/fresh_01_n8n_overview.png) ·
+[workflow list](submission/evidence/screenshots/fresh_02_n8n_workflow_list.png) ·
+[credentials area](submission/evidence/screenshots/fresh_04_n8n_credentials.png) ·
+[variables](submission/evidence/screenshots/fresh_05_n8n_variables.png) ·
+[execution #19](submission/evidence/screenshots/fresh_08_n8n_execution_19.png).
 
-1. Build a usable React frontend for planning, viewing, saving and sharing trips.
-2. Validate all trip inputs in FastAPI with clear HTTP 400/422 errors.
-3. Publish an importable n8n workflow that coordinates validation, weather, optional Places, optional Gemini, budget checks, persistence and response.
-4. Integrate Google Gemini through a strict structured-JSON prompt when a key is configured.
-5. Integrate Google Places for optional place enrichment when a key is configured.
-6. Preserve SQLite as the project database and store requests, itineraries, assistant messages and workflow events.
-7. Make the system honest: no fabricated AI output, no false “fits budget” claim and no fake integration success.
-8. Provide PDF export, share links, a follow-up assistant and a documented test suite.
-9. Package the source, report, evidence, screenshots and demonstration video for academic submission.
+Demonstration video:
+[`submission/video/AI_Travel_Itinerary_Demo.mp4`](submission/video/AI_Travel_Itinerary_Demo.mp4)
+(2:29 walkthrough of the original app, API and n8n execution history).
 
-## 4. Features
+## 3. Features
 
-### Frontend
+### Premium frontend
 
-- Landing page and a 12-field trip planner.
-- Interest and transport selection cards, date picker and budget input.
-- Generated itinerary dashboard with overview, day-wise timeline, budget chart, map links, food/stay suggestions, weather, tips, packing list and alternatives.
-- Previous trips, saved itineraries, settings/integration status and a read-only shared itinerary view.
-- Follow-up assistant panel for budget, food, stay, weather, packing and timing questions.
-- Responsive glassmorphism UI with light/dark theme, Lucide icons and Recharts.
-- PDF export and share-link controls.
+- Landing page with product story, feature sections and clear CTAs.
+- Advanced planner with destination presets, interests, transport, travel style,
+  accommodation, email and optional account ownership.
+- Live summary of nights, travellers, budget and per-person-per-day cost.
+- Companion dashboard with real trip-derived statistics, upcoming trip, saved
+  count, destination footprint, readiness and budget health.
+- Itinerary dashboard with overview, interactive map, day-wise timeline, budget,
+  tips and follow-up assistant.
+- Explainable recommendation cards with score components and reasons.
+- Replan panel with quick revision suggestions and a new-budget field.
+- PDF export, share links, saved trips and email delivery when configured.
+- Responsive glassmorphism UI, Lucide icons, Recharts, Tailwind and dark mode.
 
-### Backend
+### FastAPI backend
 
-- FastAPI REST API with Pydantic validation and domain checks.
-- SQLite persistence for requests, itineraries, messages and workflow events.
-- Three-tier generation: **n8n webhook → direct Gemini → deterministic local estimate**.
-- Budget optimiser that detects overspend, suggests cheaper alternatives and never falsely claims a plan fits.
-- Live Open-Meteo geocoding and weather (no API key).
-- Optional Google Places lookup.
-- PDF generation with ReportLab.
-- Optional SMTP delivery with a truthful HTTP 503 when unconfigured.
-- Internal n8n callbacks protected by a shared `X-Internal-Token` header.
+- Pydantic v2 + domain validation with structured error envelopes.
+- Router-based composition: auth, itineraries, recommendations and n8n callbacks.
+- Three-tier generation: **n8n → direct Gemini → deterministic local estimate**.
+- Weather-aware planning with keyless Open-Meteo geocoding and forecast.
+- Optional Google Places enrichment with caching, rate limiting and field masks.
+- Server-side Gemini client with timeout, retries, backoff and structured parsing.
+- Transparent budget optimiser and per-person/per-day insights.
+- Route optimisation using a deterministic nearest-neighbour heuristic.
+- PDF export with ReportLab and optional SMTP delivery.
+- SQLite persistence with WAL mode, indexes and additive account migration.
+- Security headers, restricted CORS and fail-closed internal callbacks.
 
-### n8n workflow
+### n8n
 
-- 30 nodes, webhook path `travel-itinerary`, published workflow ID `MEbay6fZGP8J3FDb`.
-- Input validation with HTTP 400 and HTTP 422 response branches.
-- Destination/date checks, geocoding, live weather, optional Places, optional Gemini.
-- Structured itinerary parsing, budget validation, formatting, save callback and frontend response.
-- Post-response optional email branch.
-- Error Trigger branch that logs failures to the backend.
-- No credentials or key values embedded in the exported JSON.
+- Original 30-node compatibility workflow retained.
+- Nine modular exports for request, research, generation, recommendations,
+  budget, verification, delivery, replanning and error management.
+- Gemini keys sent in the `x-goog-api-key` header, never in a query string.
+- Protected save/error callbacks using `X-Internal-Token`.
+- No credentials embedded in the exported JSON.
 
-### Quality and evidence
-
-- 23 automated tests passing (`pytest`).
-- Production frontend build verified with Vite.
-- Genuine n8n, frontend and API screenshots.
-- 25-page final academic report and a 2:29 demonstration video.
-
-## 5. Technology stack
-
-| Layer | Technology | Purpose |
-| --- | --- | --- |
-| Frontend | React 18, Vite 6, React Router, Tailwind CSS, Recharts, Lucide | Planner, dashboard, charts, navigation |
-| Backend | Python 3.12, FastAPI, Pydantic v2, Uvicorn, HTTPX | Validation, orchestration, API |
-| Workflow | n8n (Docker) | Visual automation, validation branches, external API calls |
-| AI | Google Gemini API (optional) | Structured itinerary generation when `GEMINI_API_KEY` is set |
-| Places | Google Places API (optional) | Place enrichment when `GOOGLE_PLACES_API_KEY` is set |
-| Weather | Open-Meteo | Live geocoding and forecast, no key |
-| Database | SQLite (WAL mode) | Requests, itineraries, messages, events |
-| Documents | ReportLab | Server-side PDF export |
-| Email | SMTP (optional) | Itinerary delivery when configured |
-| Containers | Docker Compose | Backend, frontend and n8n services |
-| Tests | Pytest + FastAPI TestClient | Validation, fallbacks, optimiser, workflow JSON |
-
-## 6. System architecture
+## 4. Architecture
 
 ```mermaid
 flowchart LR
-    U[User] --> FE[React + Vite frontend]
-    FE -->|POST /api/itineraries/generate| BE[FastAPI backend]
-    BE <--> DB[(SQLite)]
-    BE -->|Tier 1: webhook| N8N[n8n workflow<br/>travel-itinerary]
+    U[User] --> FE[React + Vite + Leaflet]
+    FE -->|REST + optional bearer token| BE[FastAPI routers]
+    BE <--> DB[(SQLite WAL)]
+    BE -->|Tier 1| N8N[n8n compatibility / modular workflows]
     N8N --> GEO[Open-Meteo geocoding]
     GEO --> WX[Open-Meteo weather]
-    N8N --> PL[Google Places<br/>optional]
-    N8N --> GM[Google Gemini<br/>optional]
-    N8N -->|save callback| BE
-    N8N -->|structured response| BE
-    BE -->|Tier 2: direct call| GM
-    BE -->|Tier 3: fallback| MOCK[Deterministic local estimate]
+    N8N --> PL[Google Places optional]
+    N8N --> GM[Gemini optional]
+    N8N -->|save + error callbacks| BE
+    BE -->|Tier 2| GM
+    BE -->|Tier 3| LOCAL[Labelled deterministic estimate]
+    BE --> ML[TF-IDF recommendation engine]
+    BE --> MAP[Route heuristic]
     BE --> DOC[PDF / share / assistant]
     DOC --> FE
 ```
 
-The backend chooses the first available tier:
+Generation chooses the first available tier and records the actual source. Weather,
+Places, route estimates and recommendations are attached as separate evidence so
+the UI can distinguish live data from estimates.
 
-1. **n8n webhook** — the preferred path; the workflow performs the external coordination.
-2. **Direct Gemini** — used when no n8n webhook is configured or the webhook fails, and a Gemini key is present.
-3. **Local estimate** — deterministic, clearly labelled as an estimate when no AI service is available.
+## 5. Recommendation engine
 
-Weather is fetched separately by the backend for the response and is also fetched inside the n8n workflow. Every failure is appended to `warnings`; the frontend displays a truthfulness banner based on `mode`, `ai_source` and `data_quality`.
+The recommender lives in
+[`backend/app/ml/recommender.py`](backend/app/ml/recommender.py) and is genuinely
+independent of itinerary generation. It ranks 42 curated attractions across six
+supported destinations using TF-IDF features and cosine similarity, then combines
+transparent component scores:
 
-## 7. n8n workflow explanation
+- interest and text similarity;
+- destination/category match;
+- weather suitability;
+- budget fit;
+- family/traveller suitability;
+- diversity penalty across duplicate categories;
+- explicit editorial quality prior.
 
-The importable workflow is [`n8n/travel_itinerary_workflow.json`](n8n/travel_itinerary_workflow.json) (30 nodes). The submission package also includes the published export at [`submission/workflow/travel_itinerary_workflow.json`](submission/workflow/travel_itinerary_workflow.json).
+Each result includes a calculated score, component breakdown and human-readable
+reasons. It does **not** claim to be a trained collaborative-filtering model.
 
-### Main path
+Offline evaluation on 46 synthetic scenarios is documented in
+[`docs/ML_RECOMMENDATION_ENGINE.md`](docs/ML_RECOMMENDATION_ENGINE.md):
 
-```text
-Webhook Trigger
-  → Validate User Input
-    → Input Valid? ──false──► Respond Validation Error (HTTP 400)
-    → Extract Trip Information
-      → Check Destination and Dates
-        → Destination and Dates OK? ──false──► Respond Invalid Destination (HTTP 422)
-        → Prepare Weather Query
-          → Geocode Destination (Open-Meteo)
-            → Fetch Weather Information (Open-Meteo)
-              → Check Places API Configured
-                → Places Configured? ──true──► Fetch Places Information (Google Places)
-                                     └─false──► Places Not Configured
-                  → Prepare AI Context
-                    → Load Gemini System Prompt
-                      → Gemini AI Agent (HTTP; uses Gemini only when a key exists)
-                        → Generate Structured Itinerary
-                          → Budget Validation
-                            → Format Travel Plan
-                              → Save Itinerary (FastAPI callback)
-                                → Respond to Frontend (HTTP 200)
-                                  → Email Requested? → Email Enabled? → Send Email / Email Skipped
-Error Trigger → Prepare Error Log → Log Workflow Error (FastAPI callback)
-```
-
-### What each stage does
-
-| Stage | Responsibility |
+| Metric | Result |
 | --- | --- |
-| Webhook + validation | Accepts the trip JSON, normalises fields, rejects missing data with HTTP 400 |
-| Destination/date check | Rejects unsupported destinations and invalid dates with HTTP 422 |
-| Geocoding + weather | Uses Open-Meteo; weather failure is recorded, not invented |
-| Places check | Calls Google Places only when `GOOGLE_PLACES_API_KEY` exists; otherwise returns `not_configured` |
-| Gemini | Sends a strict JSON prompt; without a key it returns a labelled local estimate |
-| Structured parsing | Strips code fences, parses JSON and validates the itinerary shape |
-| Budget validation | Recomputes totals and produces an honest `fits_budget` verdict |
-| Save callback | Posts the result to `POST /api/n8n/itineraries` with `X-Internal-Token` |
-| Response | Returns the structured result to the backend/frontend |
-| Email/error branches | Optional email and an error log callback; no credentials are embedded |
+| Precision@5 | 0.5565 |
+| Recall@5 | 0.9757 |
+| NDCG@5 | 1.0000 |
+| Coverage | 1.0000 |
 
-### Verified execution
+These numbers come from a small synthetic set with editorial labels, not real-user
+behaviour. They demonstrate correctness and explainability, not production
+recommendation accuracy.
 
-The workflow was imported into a local Docker n8n instance, activated and exercised through the real webhook. A Coorg request (3 days, 2 travellers, ₹5,000) produced execution **#18** with a three-day plan, an estimated total of **₹4,964**, live weather and `ai_source: local_estimate` because no Gemini key was configured. The execution list and detail are included in the screenshot gallery and the report.
+## 6. Maps and route estimates
 
-## 8. Frontend and backend integration
+- Leaflet + OpenStreetMap with attribution, markers and a route polyline.
+- Coordinates come from generated activities or verified Places results.
+- Missing coordinates produce a clear fallback; they are never made up.
+- The route reorder action applies nearest-neighbour ordering.
+- Distance is straight-line Haversine × 1.25 to approximate road distance.
+- Time is a heuristic based on estimated distance and a modest speed assumption.
 
-- The browser talks only to FastAPI; API keys never enter the frontend bundle.
-- The API client is [`frontend/src/api/client.js`](frontend/src/api/client.js). It reads `VITE_API_BASE_URL` and calls `/api/...` endpoints.
-- The backend enables CORS for local development and exposes `/api/config` with **booleans only** — never key values.
-- Generation flow:
-  1. `Plan.jsx` collects and validates the form.
-  2. `POST /api/itineraries/generate` sends the trip JSON.
-  3. FastAPI validates with Pydantic and `validation.py`.
-  4. `orchestrator.py` calls n8n, direct Gemini or the local engine.
-  5. The response is normalised and persisted in SQLite.
-  6. `Result.jsx` renders the dashboard, status banner, timeline, budget chart and assistant.
-- The frontend uses standard ports `5173` (dev) and `8000` (API). The screenshots were captured on `5180`/`8010` because those ports were occupied on the recording machine; the code is port-agnostic. Set `VITE_API_BASE_URL` to match whichever backend port you use.
+There is **no live traffic, turn-by-turn routing or booking availability**. The UI
+and PDF label these values as estimates.
 
-## 9. API configuration
+## 7. n8n workflows
 
-### Public endpoints
+The compatibility export is
+[`n8n/travel_itinerary_workflow.json`](n8n/travel_itinerary_workflow.json)
+(30 nodes, webhook path `travel-itinerary`). It was imported into local Docker n8n,
+activated and exercised through the real webhook; execution #18 produced a
+three-day Coorg plan with live weather and a labelled local estimate because no
+Gemini key was configured.
+
+The modular exports are in
+[`n8n/workflows/`](n8n/workflows/README.md):
+
+| Module | Responsibility |
+| --- | --- |
+| `01_request_intake.json` | Validate and normalise the trip request |
+| `02_research_weather_places.json` | Geocode, fetch weather, optional Places |
+| `03_itinerary_generation.json` | Build prompt and call Gemini |
+| `04_recommendations.json` | Call the standalone recommendation API |
+| `05_budget_validation.json` | Category totals, fit verdict and insights |
+| `06_quality_verification.json` | Required fields, activities, coordinates, source coverage |
+| `07_delivery.json` | Protected save callback and optional email |
+| `08_replanning.json` | Load a trip, merge changes, generate a revised plan |
+| `09_error_management.json` | Sanitise and persist workflow errors |
+
+The exports are generated from
+[`n8n/build_modular_workflows.py`](n8n/build_modular_workflows.py) and validated
+by `tests/test_n8n_workflows.py` for JSON shape, unique node names, valid
+connections, stage coverage and accidental secret patterns.
+
+## 8. API
+
+### Public / user endpoints
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| `GET` | `/api/health` | Service and database health |
-| `GET` | `/api/config` | Integration booleans, active mode and model name (no secrets) |
-| `POST` | `/api/itineraries/generate` | Validate and generate an itinerary |
-| `GET` | `/api/itineraries` | List stored trips |
-| `GET` | `/api/itineraries/{id}` | Fetch one trip |
+| `GET` | `/api/health` | Service, version and database mode |
+| `GET` | `/api/config` | Integration booleans and model name; never secrets |
+| `POST` | `/api/auth/register` | Create an account when `AUTH_SECRET` is set |
+| `POST` | `/api/auth/login` | Obtain a bearer token |
+| `GET` | `/api/auth/me` | Current account profile |
+| `POST` | `/api/recommendations` | Explainable attraction recommendations |
+| `POST` | `/api/itineraries/generate` | Validate and generate a trip |
+| `GET` | `/api/itineraries` | List the caller's accessible trips |
+| `GET` | `/api/itineraries/{id}` | Fetch one owned/shared trip |
 | `POST` | `/api/itineraries/{id}/save` | Toggle saved state |
-| `GET` | `/api/itineraries/{id}/pdf` | Download a generated PDF |
-| `POST` | `/api/itineraries/{id}/email` | Send the itinerary when SMTP is configured |
+| `POST` | `/api/itineraries/{id}/optimize-route` | Reorder stops and re-estimate the route |
+| `POST` | `/api/itineraries/{id}/replan` | Create a revised itinerary |
+| `GET` | `/api/itineraries/{id}/pdf` | Download the PDF |
+| `POST` | `/api/itineraries/{id}/email` | Email the PDF when SMTP is configured |
+| `POST` | `/api/itineraries/{id}/assistant` | Ask a follow-up question |
 | `POST` | `/api/itineraries/{id}/share` | Create a read-only share token |
 | `GET` | `/api/shared/{token}` | Read a shared itinerary |
-| `POST` | `/api/itineraries/{id}/assistant` | Ask a follow-up question |
 
-### Internal n8n callbacks
+### Internal callbacks
 
 | Method | Path | Protection |
 | --- | --- | --- |
 | `POST` | `/api/n8n/itineraries` | `X-Internal-Token` must match `INTERNAL_API_TOKEN` |
 | `POST` | `/api/n8n/errors` | `X-Internal-Token` must match `INTERNAL_API_TOKEN` |
 
-Swagger UI is available at `http://127.0.0.1:8000/docs` when the backend is running. Full request/response documentation is in [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md).
+Swagger UI is available at `http://127.0.0.1:8000/docs`. The API contract is
+described in [`docs/API_DOCUMENTATION.md`](docs/API_DOCUMENTATION.md).
 
 ### Integration status
 
-| Integration | Required variables | Status in this repository |
+| Integration | Required variables | Current status |
 | --- | --- | --- |
-| n8n | `N8N_WEBHOOK_URL`, `INTERNAL_API_TOKEN`, `BACKEND_URL` | **Configured and verified locally**; no credentials in the export |
-| Open-Meteo | none | **Live** |
-| Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | **Not configured**; returns a labelled `local_estimate` |
-| Google Places | `GOOGLE_PLACES_API_KEY` | **Not configured**; returns `places: []` and `unavailable` |
-| SMTP email | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | **Not configured**; endpoint returns HTTP 503 |
-| Gmail OAuth | n8n Gmail OAuth2 credential, `GMAIL_ENABLED=true` | **Not configured** |
+| n8n compatibility workflow | `N8N_WEBHOOK_URL`, `INTERNAL_API_TOKEN`, `BACKEND_URL` | Configured; execution #18 recorded |
+| Modular n8n exports | Same env plus optional AI keys | Static validation only |
+| Open-Meteo | none | Live, keyless |
+| Gemini | `GEMINI_API_KEY`, optional `GEMINI_MODEL` | Not configured; labelled fallback |
+| Google Places | `GOOGLE_PLACES_API_KEY` | Not configured; empty result and warning |
+| SMTP | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | Not configured; HTTP 503 |
+| Accounts | `AUTH_SECRET` | Disabled unless configured; anonymous mode still works |
+| Google Maps | none | Not used; Leaflet/OpenStreetMap instead |
 
-Only describe Gemini, Google Places or email as “working” after supplying valid credentials and verifying the corresponding success path. Without keys, the project intentionally demonstrates the failure and fallback paths.
+## 9. Authentication and privacy
 
-## 10. Installation on macOS
+- Accounts are optional and backwards compatible. Anonymous planning still works.
+- Passwords use PBKDF2-HMAC-SHA256 with 260,000 iterations and a random 16-byte salt.
+- Tokens are HMAC-SHA256 signed payloads with expiry; they are never stored server-side.
+- Account-owned trips are visible only to their owner. Anonymous callers see only
+  anonymous trips. Other-account access returns 404 rather than confirming an id.
+- A supplied invalid/expired token returns 401; it is never downgraded to anonymous.
+- Share links are public only after the owner explicitly creates a token.
+- Empty `AUTH_SECRET` disables registration/login rather than enabling a weak default.
+
+Full details: [`docs/DEPLOYMENT_AND_SECURITY.md`](docs/DEPLOYMENT_AND_SECURITY.md).
+
+## 10. Installation
 
 ### Prerequisites
 
-- macOS (Apple Silicon or Intel)
-- Python **3.12** (recommended; some newer Python versions may not resolve every wheel)
+- Python **3.12**
 - Node.js **18+** (Node 22 recommended)
 - Git
-- Docker Desktop (only for the n8n container or the full Compose stack)
-
-### Clone and install
+- Docker Desktop for n8n or the full stack
 
 ```bash
 git clone https://github.com/Sanskarmetri/ai-travel-itinerary-generator.git
 cd ai-travel-itinerary-generator
 
-# Backend
 python3.12 -m venv backend/.venv
 backend/.venv/bin/python -m pip install --upgrade pip
 backend/.venv/bin/pip install -r backend/requirements.txt
 
-# Frontend
 cd frontend
 npm install
 cd ..
 ```
 
-If `python3.12` is not available via Homebrew, install it first:
-
-```bash
-brew install python@3.12
-```
-
-## 11. Environment variable setup
-
-### Backend
+## 11. Environment variables
 
 ```bash
 cp .env.example backend/.env
 ```
 
-Edit `backend/.env` and fill only the services you actually have. The minimum local configuration for the n8n path is:
+Minimum n8n path:
 
 ```dotenv
 N8N_WEBHOOK_URL=http://127.0.0.1:5678/webhook/travel-itinerary
@@ -312,14 +332,13 @@ DATABASE_PATH=backend/data/travel.db
 Optional integrations:
 
 ```dotenv
-# Real AI generation (not configured in the submitted demo)
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-2.0-flash
-
-# Optional place enrichment
 GOOGLE_PLACES_API_KEY=
 
-# Optional SMTP delivery
+AUTH_SECRET=
+AUTH_TOKEN_TTL_HOURS=168
+
 SMTP_HOST=
 SMTP_PORT=465
 SMTP_USER=
@@ -327,9 +346,9 @@ SMTP_PASSWORD=
 EMAIL_FROM=
 ```
 
-### Frontend
+Generate shared secrets with `openssl rand -hex 32`. Never commit `.env` files.
 
-Create `frontend/.env.local`; Vite exposes only variables prefixed with `VITE_`:
+Frontend:
 
 ```bash
 cat > frontend/.env.local <<'EOF'
@@ -337,213 +356,138 @@ VITE_API_BASE_URL=http://127.0.0.1:8000
 EOF
 ```
 
-If you use a different backend port, change this value and restart the Vite dev server.
+## 12. Running the app
 
-### n8n
-
-For Docker Compose, copy `.env.example` to `.env` at the project root and set:
-
-```dotenv
-N8N_ENCRYPTION_KEY=replace-with-a-long-random-string
-INTERNAL_API_TOKEN=replace-with-the-same-value-as-backend
-N8N_BLOCK_ENV_ACCESS_IN_NODE=false
-BACKEND_API_URL=http://backend:8000
-```
-
-`INTERNAL_API_TOKEN` must match in n8n and the backend. Never commit `.env` or `frontend/.env.local`; both are ignored.
-
-## 12. How to run the application
-
-### Terminal 1 — backend
+### Development
 
 ```bash
-cd ai-travel-itinerary-generator
-backend/.venv/bin/python -m uvicorn app.main:app \
-  --app-dir backend --host 127.0.0.1 --port 8000
+# Terminal 1
+backend/.venv/bin/python -m uvicorn app.main:app --app-dir backend --host 127.0.0.1 --port 8000
+
+# Terminal 2
+cd frontend && npm run dev
 ```
 
-Check:
+Open <http://localhost:5173>. Swagger: <http://127.0.0.1:8000/docs>.
+
+### n8n (optional)
 
 ```bash
-curl http://127.0.0.1:8000/api/health
-curl http://127.0.0.1:8000/api/config
-```
-
-### Terminal 2 — frontend
-
-```bash
-cd ai-travel-itinerary-generator/frontend
-npm run dev
-```
-
-Open <http://localhost:5173>. Swagger is at <http://127.0.0.1:8000/docs>.
-
-### Terminal 3 — n8n (optional but recommended)
-
-```bash
-cd ai-travel-itinerary-generator
 docker compose up -d n8n
 ```
 
-1. Open <http://localhost:5678>.
-2. Import [`n8n/travel_itinerary_workflow.json`](n8n/travel_itinerary_workflow.json) via **Workflows → Import from File**.
-3. Confirm the webhook path is `travel-itinerary`.
-4. Set `INTERNAL_API_TOKEN`, `BACKEND_API_URL` and (if available) `GEMINI_API_KEY` / `GOOGLE_PLACES_API_KEY` in the n8n environment.
-5. Activate the workflow.
-6. Set `N8N_WEBHOOK_URL` in `backend/.env` and restart the backend.
+Open <http://localhost:5678>, import
+[`n8n/travel_itinerary_workflow.json`](n8n/travel_itinerary_workflow.json),
+confirm webhook path `travel-itinerary`, set the shared token and activate it.
+Then set `N8N_WEBHOOK_URL` in `backend/.env` and restart the backend. n8n is bound
+to loopback only.
 
-The Compose file binds n8n to `127.0.0.1:5678` for local use. Do not expose it publicly.
-
-### Full Docker stack
+### Production-style local stack
 
 ```bash
-docker compose up --build
+docker compose -f docker-compose.prod.yml up --build
 ```
 
-Services: frontend `5173`, backend `8000`, n8n `5678`. SQLite and n8n data use named volumes.
+Open <http://localhost:8080>. This builds a non-root backend image and an nginx
+frontend image that proxies `/api` to the backend. n8n is behind the `automation`
+profile and is not published publicly. See
+[`docs/DEPLOYMENT_AND_SECURITY.md`](docs/DEPLOYMENT_AND_SECURITY.md).
 
-### Run the tests
+## 13. Tests and verification
 
 ```bash
-cd ai-travel-itinerary-generator
-backend/.venv/bin/python -m pytest tests -q
+backend/.venv/bin/python -m pytest tests -q   # 53 passed
+cd frontend && npm run build                  # production build passes
 ```
 
-Expected result: **23 passed**. The frontend production build is verified with:
+The suite covers validation, generation fallbacks, budget truthfulness, PDF,
+sharing, authentication and trip isolation, route optimisation, replanning,
+recommendations, n8n callback security, request-size limits and modular workflow
+structure. The frontend build currently emits `index` ≈ 292 kB, `BudgetPanel` ≈
+390 kB and `MapPanel` ≈ 162 kB after lazy loading.
 
-```bash
-cd frontend
-npm run build
-```
+A separate local HTTP smoke test against a real Uvicorn server verified health,
+recommendations, anonymous generation, registration, account-owned generation,
+route optimisation, replanning and share-link redaction on an isolated temporary
+database. It used live Open-Meteo weather and the labelled local generation mode;
+it did not claim Gemini or Places success.
 
-### Local demo ports used for screenshots
-
-The recorded evidence used **backend 8010** and **frontend 5180** because ports 8000/5173 were occupied on that machine. This is a local environment detail, not a code requirement. If you use those ports, update `frontend/.env.local` and `BACKEND_URL` consistently.
-
-## 13. Screenshots and demonstration
-
-All images below were captured from the running local services on **30 November 2026**. Full-size images are in [`submission/evidence/screenshots/`](submission/evidence/screenshots/). No fabricated screenshots are used.
-
-### n8n workflow canvas and execution evidence
-
-| n8n workflow canvas | n8n execution history |
-| --- | --- |
-| ![n8n workflow canvas](submission/evidence/screenshots/fresh_03_n8n_workflow_editor.png) | ![n8n executions](submission/evidence/screenshots/fresh_06_n8n_executions.png) |
-| **Execution #18 — Coorg** | **Backend API configuration** |
-| ![n8n execution 18](submission/evidence/screenshots/fresh_07_n8n_execution_18.png) | ![backend config](submission/evidence/screenshots/fresh_11_backend_config.png) |
-
-### Frontend planner and generated Coorg itinerary
-
-| Trip planner | Generated itinerary |
-| --- | --- |
-| ![React trip planner](submission/evidence/screenshots/fresh_09_frontend_planner.png) | ![Generated Coorg itinerary](submission/evidence/screenshots/fresh_10_coorg_itinerary.png) |
-
-Additional captures: [n8n overview](submission/evidence/screenshots/fresh_01_n8n_overview.png) · [workflow list](submission/evidence/screenshots/fresh_02_n8n_workflow_list.png) · [credentials area](submission/evidence/screenshots/fresh_04_n8n_credentials.png) · [variables](submission/evidence/screenshots/fresh_05_n8n_variables.png) · [execution #19](submission/evidence/screenshots/fresh_08_n8n_execution_19.png). See [`screenshots/README.md`](screenshots/README.md) for the full gallery and descriptions.
-
-### Demonstration video
-
-[`submission/video/AI_Travel_Itinerary_Demo.mp4`](submission/video/AI_Travel_Itinerary_Demo.mp4) — 2:29 walkthrough of the React app, generated Coorg itinerary, FastAPI endpoints and n8n execution history. The MP4 is 1.8 MB; larger `.mov` masters and earlier takes are retained locally and excluded from Git.
-
-### Final report
-
-[`submission/report/final_report.pdf`](submission/report/final_report.pdf) — final corrected **25-page** report. It includes the RIT template, subject 24CIL57, faculty Hemavathi, all three students and the genuine evidence screenshots. The report audit is [`submission/report/REPORT_AUDIT.md`](submission/report/REPORT_AUDIT.md).
+Offline recommendation evaluation and known limits:
+[`docs/ML_RECOMMENDATION_ENGINE.md`](docs/ML_RECOMMENDATION_ENGINE.md).
 
 ## 14. Project structure
 
 ```text
 ai-travel-itinerary-generator/
-├── README.md
-├── .env.example
-├── .gitignore
-├── docker-compose.yml
-├── frontend/                     React + Vite + Tailwind UI
-│   ├── src/
-│   │   ├── pages/                Home, Plan, Result, Trips, Saved, About, Settings, Shared
-│   │   ├── components/           Layout, itinerary panels, budget chart, assistant
-│   │   ├── api/client.js         REST client; no secrets in the browser
-│   │   └── data/                 Curated destination content for the UI
-│   ├── package.json
-│   └── vite.config.js
 ├── backend/
 │   ├── app/
-│   │   ├── main.py               FastAPI routes and error handlers
-│   │   ├── config.py             Environment-driven settings (no key exposure)
-│   │   ├── orchestrator.py       n8n → Gemini → local fallback pipeline
-│   │   ├── gemini.py             Gemini calls and JSON parsing
-│   │   ├── mock_engine.py        Deterministic labelled estimate engine
-│   │   ├── optimizer.py          Budget validation and optimisation
-│   │   ├── weather.py            Open-Meteo geocoding and forecast
-│   │   ├── places.py             Optional Google Places
-│   │   ├── pdf.py                ReportLab PDF export
-│   │   ├── emailer.py            Optional SMTP delivery
-│   │   └── database.py           SQLite persistence
-│   ├── requirements.txt
-│   └── data/                     Local SQLite data (ignored by Git)
+│   │   ├── main.py                App composition, middleware, error envelopes
+│   │   ├── deps.py                Auth, ownership and internal-token dependencies
+│   │   ├── routers/               Auth, itineraries, recommendations, n8n callbacks
+│   │   ├── orchestrator.py        n8n → Gemini → local fallback pipeline
+│   │   ├── ml/recommender.py      TF-IDF recommendation engine
+│   │   ├── route_optimizer.py     Nearest-neighbour route heuristic
+│   │   ├── weather.py             Open-Meteo geocoding and forecast
+│   │   ├── places.py              Google Places with cache/rate limit
+│   │   ├── optimizer.py           Budget optimisation and insights
+│   │   ├── pdf.py / emailer.py    PDF and optional SMTP delivery
+│   │   └── database.py            SQLite persistence and migration
+│   ├── Dockerfile
+│   └── requirements.txt
+├── frontend/
+│   ├── src/pages/                 Home, Plan, Result, Dashboard, Login, Trips, Saved, Settings, Shared
+│   ├── src/components/            Map, budget, recommendations, replan, assistant, layout
+│   ├── src/auth/AuthContext.jsx   Browser session state
+│   ├── nginx.conf
+│   └── Dockerfile
 ├── n8n/
-│   └── travel_itinerary_workflow.json
-├── database/
-│   └── schema.sql
+│   ├── travel_itinerary_workflow.json
+│   ├── build_modular_workflows.py
+│   └── workflows/                 Nine modular exports
+├── database/schema.sql
 ├── docs/
-│   ├── PROJECT_OVERVIEW.md
-│   ├── SYSTEM_ARCHITECTURE.md
-│   ├── N8N_WORKFLOW_GUIDE.md
-│   ├── API_DOCUMENTATION.md
-│   ├── TESTING_REPORT.md
-│   ├── SETUP_GUIDE.md
-│   └── SECURITY_AUDIT.md
-├── scripts/
-│   └── build_n8n_workflow.py
-├── tests/                        Pytest suites and sample data
-├── screenshots/                  Gallery index for genuine captures
-└── submission/
-    ├── README.md
-    ├── FINAL_SUBMISSION_CHECKLIST.md
-    ├── PHASE1_INSPECTION_CHECKLIST.md
-    ├── report/
-    │   ├── final_report.pdf      Final corrected 25-page report
-    │   ├── final_report_v5.pdf   Byte-identical versioned copy
-    │   ├── REPORT_AUDIT.md
-    │   └── v5/                   LaTeX source, master template, figures and screenshots
-    ├── evidence/
-    │   ├── screenshots/          Fresh n8n, frontend and backend captures
-    │   └── *.json                Genuine API/test transcripts
-    ├── video/
-    │   └── AI_Travel_Itinerary_Demo.mp4
-    └── workflow/
-        └── travel_itinerary_workflow.json
+├── tests/
+├── screenshots/
+└── submission/                    Report, evidence, video and workflow export
 ```
 
-The requested `report/`, `evidence/` and `video/` assets are deliberately kept inside `submission/` so the final package is self-contained and the required path `submission/report/final_report.pdf` remains valid. They are not duplicated at the repository root.
+The final report, screenshots, video and workflow evidence remain inside
+`submission/` exactly as submitted.
 
-## 15. Known limitations
+## 15. Limitations
 
-- **Gemini is not configured.** The submitted demo returns `ai_source: local_estimate`; the Gemini success path has not been claimed as verified.
-- **Google Places is not configured.** The workflow reports `places: not_configured` and the backend returns an empty list.
-- **SMTP/email is not configured.** The email endpoint returns HTTP 503 with setup instructions.
-- **Destination coverage is curated.** The local engine supports Coorg, Mysuru, Goa, Jaipur, Munnar and Hampi; other destinations are rejected honestly.
-- **Costs are estimates.** Prices, availability and opening hours are not live quotes and must be verified before booking.
-- **SQLite is local-first.** It is appropriate for an academic demo, not a multi-user production deployment.
-- **CORS is permissive** for local development and must be restricted before deployment.
-- **No authentication or rate limiting** is implemented.
-- **n8n is bound to loopback** and is not hardened for public exposure.
-- **The database path is visible** in the `/api/config` response and in one genuine screenshot; it is a local path, not a secret.
+- Gemini, Google Places and SMTP are not configured; their success paths are not
+  claimed as live-verified in this environment.
+- The modular n8n exports pass static tests but have not been executed live with
+  real credentials.
+- Recommendation metrics come from a small synthetic evaluation with editorial
+  labels. This is not collaborative filtering and not production accuracy.
+- Route distances are Haversine × 1.25 heuristics; there is no traffic, turn-by-turn
+  routing or live geocoding of every generated place.
+- Costs, opening hours and availability are estimates, not booking quotes.
+- Destination coverage is curated: Coorg, Mysuru, Goa, Jaipur, Munnar and Hampi.
+- SQLite is single-node. Multi-replica deployment requires PostgreSQL and shared
+  rate-limit/session infrastructure.
+- No email verification, password reset, refresh-token rotation, OAuth or
+  account-deletion UI yet.
+- No Playwright end-to-end or visual-regression suite yet.
+- n8n binds to loopback and is not hardened for public exposure.
+- OpenStreetMap tiles require internet access and attribution must remain visible.
 
-## 16. Future enhancements
+## 16. Future work
 
-1. Verify and document the real Gemini success path with a valid key.
-2. Add Google Places results to the itinerary UI once credentials are available.
-3. Replace SQLite with PostgreSQL for concurrent multi-user use.
-4. Add user accounts, saved preferences and authenticated sharing.
-5. Integrate live transport and hotel pricing APIs.
-6. Add Google Maps directions and route optimisation.
-7. Add rate limiting, request quotas and stricter CORS.
-8. Deploy n8n and the API behind HTTPS with proper secret management.
-9. Add Playwright end-to-end tests and visual regression checks.
-10. Add accessibility and mobile-specific UI testing.
-11. Add observability (structured logs, metrics, traces) for the workflow.
-12. Add a reviewer feedback loop for itinerary quality.
+1. Verify Gemini, Places and SMTP success paths with real credentials.
+2. Migrate persistence to PostgreSQL with Alembic migrations.
+3. Add email verification, password reset and refresh-token rotation.
+4. Integrate live transport/hotel pricing and real routing APIs.
+5. Add Playwright end-to-end and accessibility testing.
+6. Add structured logs, metrics, traces and workflow alerting.
+7. Add notification preferences and saved traveller profiles.
+8. Expand the curated destination and attraction dataset.
+9. Add server-side rate limiting for auth and generation endpoints.
+10. Deploy n8n behind authenticated HTTPS with managed secret storage.
 
-## 17. Academic project information
+## 17. Academic information
 
 | Field | Details |
 | --- | --- |
@@ -563,24 +507,25 @@ The requested `report/`, `evidence/` and `video/` assets are deliberately kept i
 | **Vikas** | **1MS24CI139** |
 | **Srikar Vellanki** | **1MS24CI127** |
 
-The final report records the corrected faculty name, subject, subject code and all three students. The team-role allocation in Section 1.5 of the report is marked subject to team confirmation.
+The final 25-page report retains this information, the RIT template and the
+genuine evidence screenshots.
 
 ## 18. Submission package
 
 | Deliverable | Location |
 | --- | --- |
-| Final corrected report (25 pages) | [`submission/report/final_report.pdf`](submission/report/final_report.pdf) |
-| Versioned copy (byte-identical) | [`submission/report/final_report_v5.pdf`](submission/report/final_report_v5.pdf) |
+| Final report (25 pages) | [`submission/report/final_report.pdf`](submission/report/final_report.pdf) |
+| Versioned copy | [`submission/report/final_report_v5.pdf`](submission/report/final_report_v5.pdf) |
 | Report audit | [`submission/report/REPORT_AUDIT.md`](submission/report/REPORT_AUDIT.md) |
-| Final submission checklist | [`submission/FINAL_SUBMISSION_CHECKLIST.md`](submission/FINAL_SUBMISSION_CHECKLIST.md) |
-| Phase 1 inspection checklist | [`submission/PHASE1_INSPECTION_CHECKLIST.md`](submission/PHASE1_INSPECTION_CHECKLIST.md) |
-| Genuine evidence and JSON transcripts | [`submission/evidence/`](submission/evidence/) |
-| Demonstration video (2:29) | [`submission/video/AI_Travel_Itinerary_Demo.mp4`](submission/video/AI_Travel_Itinerary_Demo.mp4) |
-| Published workflow export | [`submission/workflow/travel_itinerary_workflow.json`](submission/workflow/travel_itinerary_workflow.json) |
-| Security audit | [`docs/SECURITY_AUDIT.md`](docs/SECURITY_AUDIT.md) |
-| Setup guide | [`docs/SETUP_GUIDE.md`](docs/SETUP_GUIDE.md) |
-| Testing report | [`docs/TESTING_REPORT.md`](docs/TESTING_REPORT.md) |
+| Evidence and transcripts | [`submission/evidence/`](submission/evidence/) |
+| Demonstration video | [`submission/video/AI_Travel_Itinerary_Demo.mp4`](submission/video/AI_Travel_Itinerary_Demo.mp4) |
+| Compatibility workflow export | [`submission/workflow/travel_itinerary_workflow.json`](submission/workflow/travel_itinerary_workflow.json) |
+| Deployment and security | [`docs/DEPLOYMENT_AND_SECURITY.md`](docs/DEPLOYMENT_AND_SECURITY.md) |
+| ML evaluation | [`docs/ML_RECOMMENDATION_ENGINE.md`](docs/ML_RECOMMENDATION_ENGINE.md) |
+| Technical audit | [`docs/PHASE1_TECHNICAL_AUDIT.md`](docs/PHASE1_TECHNICAL_AUDIT.md) |
 
 ---
 
-Built as an academic Machine Learning Laboratory project. The implementation prioritises transparent fallbacks, structured output and evidence over exaggerated claims.
+Built as an academic Machine Learning Laboratory project. The implementation
+prefers transparent fallbacks, structured output, reproducible tests and labelled
+evidence over exaggerated claims.

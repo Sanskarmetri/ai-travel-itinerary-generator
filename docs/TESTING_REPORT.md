@@ -1,5 +1,42 @@
 # Testing Report
 
+## AI Travel Companion 2.0 verification — 5 December 2026
+
+```bash
+cd backend && .venv/bin/python -m pytest ../tests -q
+# 53 passed, 1 deprecation warning
+cd frontend && npm run build
+# production build passed
+```
+
+New coverage in this verification pass:
+
+| Area | Verification |
+| --- | --- |
+| Authentication | Registration, login, `/me`, invalid token rejection and cross-account isolation |
+| Generated trip ownership | Authenticated trips hidden from anonymous callers and other accounts |
+| Recommendations | Standalone endpoint, TF-IDF ranking, component scores and reasons |
+| Route optimisation | Coordinate-bearing stops, reordering and honest `422` when a route cannot be estimated |
+| Replanning | Revised plan creation, original preserved, budget/additional-requirement merge |
+| Budget insight | Per-person, per-day, headroom and category percentages |
+| n8n callbacks | Fail-closed internal token on save and error routes |
+| Modular n8n exports | JSON shape, unique names, valid connections, stage coverage and secret scan |
+| Database migration | Additive `user_id` migration against a copy of the existing 15-row database |
+| Frontend build | Lazy-loaded map/budget panels; main JS about 292 kB |
+
+No live Gemini, Places or SMTP success path was re-verified in this pass because
+valid credentials were still absent. The modular n8n exports are statically
+validated, not claimed as live-executed. The historical execution evidence below
+refers to the original compatibility workflow.
+
+An additional local HTTP smoke test was run against a real Uvicorn server on an
+isolated temporary database. It verified `/api/health`, standalone
+recommendations, anonymous generation, account registration, account-owned
+generation, route optimisation, replanning and share-link redaction (no
+`user_id`, `share_token` or request email exposed). The response used the labelled
+local mode and live Open-Meteo weather; it did not claim Gemini/Places success.
+
+
 ## Test environment
 - Date: 30 November 2026
 - macOS, Apple Silicon; Node v26.10.0, Python 3.12.4 (venv), Docker 29.8.0

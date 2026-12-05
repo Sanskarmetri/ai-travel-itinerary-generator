@@ -39,6 +39,7 @@ export const api = {
   getTrip: (id) => request(`/itineraries/${id}`),
   toggleSaved: (id) => request(`/itineraries/${id}/save`, { method: 'POST' }),
   optimizeRoute: (id) => request(`/itineraries/${id}/optimize-route`, { method: 'POST' }),
+  replan: (id, payload) => request(`/itineraries/${id}/replan`, { method: 'POST', body: JSON.stringify(payload) }),
   askAssistant: (id, question) => request(`/itineraries/${id}/assistant`, { method: 'POST', body: JSON.stringify({ question }) }),
   emailTrip: (id, email) => request(`/itineraries/${id}/email`, { method: 'POST', body: JSON.stringify({ email }) }),
   shareTrip: (id) => request(`/itineraries/${id}/share`, { method: 'POST' }),

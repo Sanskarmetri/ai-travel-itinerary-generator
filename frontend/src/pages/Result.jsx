@@ -10,6 +10,7 @@ const BudgetPanel = lazy(() => import('../components/BudgetPanel.jsx'))
 import DayTimeline from '../components/DayTimeline.jsx'
 import AssistantPanel from '../components/AssistantPanel.jsx'
 import RecommendationPanel from '../components/RecommendationPanel.jsx'
+import ReplanPanel from '../components/ReplanPanel.jsx'
 
 const MapPanel = lazy(() => import('../components/MapPanel.jsx'))
 
@@ -68,6 +69,7 @@ export default function Result() {
               <Badge tone="slate"><Users2 size={12} /> {req.travellers} traveller{req.travellers > 1 ? 's' : ''}</Badge>
               <Badge tone={fits ? 'teal' : 'rose'}><Wallet size={12} /> ~{inr(it.budget_breakdown?.total)} estimated</Badge>
               <Badge tone="slate"><Compass size={12} /> from {req.starting_location}</Badge>
+              {it.replanned_from && <Link to={`/trip/${it.replanned_from}`}><Badge tone="violet"><Sparkles size={12} /> Revised plan · view original</Badge></Link>}
             </div>
           </div>
           <div className="flex flex-wrap gap-2">{[
@@ -117,6 +119,7 @@ export default function Result() {
             </Card>
             <Card><div className="flex items-center gap-2"><MapPin className="text-coral" size={18} /><h2 className="text-lg font-bold">Places to visit</h2></div><div className="mt-4 flex flex-wrap gap-2">{(it.places_to_visit || it.daily_itinerary?.flatMap((d) => d.activities?.map((a) => a.place)) || []).slice(0, 20).map((p, i) => <a key={`${p}-${i}`} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p}, ${it.destination}`)}`} target="_blank" rel="noreferrer" className="chip border-ocean/20 bg-ocean/5 text-ocean hover:bg-ocean/10 dark:text-teal-300"><ExternalLink size={11} /> {p}</a>)}</div></Card>
             <RecommendationPanel itinerary={it} />
+            <ReplanPanel tripId={trip.id} currentBudget={req.budget_inr} />
             <Card><div className="flex items-center gap-2"><UtensilsCrossed className="text-coral" size={18} /><h2 className="text-lg font-bold">Food & stay suggestions</h2></div><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><p className="label">Food recommendations</p><ul className="muted list-inside list-disc space-y-1">{(it.food_recommendations || []).map((f) => <li key={f}>{f}</li>)}</ul></div><div><p className="label">Accommodation</p><ul className="muted list-inside list-disc space-y-1">{(it.accommodation_suggestions || []).map((f) => <li key={f}>{f}</li>)}</ul></div></div><p className="mt-4 text-[11px] text-slate-400">Suggestions are AI-generated and are not verified availability or bookings.</p></Card>
           </div>
           <div className="space-y-5">

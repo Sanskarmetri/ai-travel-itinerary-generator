@@ -1,6 +1,6 @@
 # Security Audit and Publication Checklist
 
-Audit date: **4 December 2026**
+Audit date: **4 December 2026** (2.0 security additions reviewed 5 December 2026)
 
 Repository: `https://github.com/Sanskarmetri/ai-travel-itinerary-generator`
 
@@ -43,11 +43,11 @@ The n8n workflow JSON uses `$env` references and contains no credential values o
 
 `.env.example` contains placeholders only:
 
-- API keys are blank.
-- `INTERNAL_API_TOKEN` is `change-me-to-a-random-secret`.
-- `N8N_PASSWORD` is `change-this-password`.
-- `N8N_ENCRYPTION_KEY` is `change-this-32-character-string`.
-- SMTP and Google OAuth values are blank.
+- Gemini, Places, SMTP and auth values are blank.
+- `INTERNAL_API_TOKEN` is blank. The backend fails closed until an operator sets it.
+- `AUTH_SECRET` is blank. Accounts stay disabled until an operator generates one.
+- `N8N_ENCRYPTION_KEY` is a placeholder and must be replaced.
+- No working credential is shipped.
 
 Anyone cloning the repository must create their own `backend/.env` and `frontend/.env.local`; the application does not ship working credentials.
 
@@ -61,6 +61,8 @@ Anyone cloning the repository must create their own `backend/.env` and `frontend
 | Google Places | **Not configured** | `places: []`; `data_quality.places: unavailable`; `/api/config` shows `places: false` |
 | SMTP / email | **Not configured** | Email endpoint returns HTTP 503; `/api/config` shows `email: false` |
 | Gmail OAuth | **Not configured** | No OAuth credential is stored in the workflow export |
+| Accounts | **Optional / disabled by default** | Enabled only when `AUTH_SECRET` is set; PBKDF2 + HMAC bearer tokens |
+| Modular n8n exports | **Statically validated** | Tests check JSON, connections, node names, stage coverage and secret patterns; not claimed as live-executed |
 
 Nothing in the README claims that Gemini, Google Places or SMTP work without credentials.
 
@@ -76,8 +78,9 @@ Nothing in the README claims that Gemini, Google Places or SMTP work without cre
 
 These are academic-demo limitations, not leaked credentials:
 
-- CORS is permissive (`allow_origins=["*"]`) for local development; restrict it before public deployment.
+- CORS is restricted to `CORS_ORIGINS`; the default allowlist contains only local Vite origins. Review it before public deployment.
+- Low-risk security headers are added by FastAPI and by the nginx production image.
 - n8n is bound to `127.0.0.1:5678` and must not be exposed publicly.
-- The application has no user authentication or rate limiting.
-- `fresh_11_backend_config.png` shows the local absolute database path in the `/api/config` response. This is a local filesystem path, not a secret, and is retained because the screenshot is genuine evidence used in the report.
+- Accounts are optional, backwards compatible and fail closed when `AUTH_SECRET` is empty. There is no general request rate limiting, email verification, password reset or refresh-token rotation yet.
+- `fresh_11_backend_config.png` is a historical v1 screenshot that shows a local absolute database path. The current `/api/config` no longer exposes that path; the screenshot is retained because it is genuine evidence used in the submitted report.
 - If a real key is ever placed in `backend/.env`, rotate it before sharing that machine or its files.

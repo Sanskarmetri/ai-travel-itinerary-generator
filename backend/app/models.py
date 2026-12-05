@@ -64,6 +64,18 @@ class TripRequest(BaseModel):
         return self
 
 
+class ReplanRequest(BaseModel):
+    additional_requirements: str = Field(default="", max_length=1_000)
+    budget_inr: float | None = Field(default=None, gt=0, le=100_000_000)
+    duration_days: int | None = Field(default=None, ge=1, le=15)
+    interests: list[str] | None = Field(default=None, max_length=10)
+
+    @field_validator("additional_requirements", mode="before")
+    @classmethod
+    def tidy_requirements(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+
 class RegisterRequest(BaseModel):
     name: str = Field(min_length=2, max_length=80)
     email: str = Field(min_length=5, max_length=200)

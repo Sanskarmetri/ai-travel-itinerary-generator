@@ -133,13 +133,21 @@ class Settings:
 
     @property
     def auth_enabled(self) -> bool:
-        return bool(self.auth_secret)
+        # Short secrets are treated as unconfigured rather than silently weak.
+        return len(self.auth_secret) >= 16
 
     @property
     def cors_origins(self) -> list[str]:
         raw = get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5180,http://127.0.0.1:5180")
         values = [v.strip() for v in raw.split(",") if v.strip()]
         return values or ["http://localhost:5173"]
+
+    @property
+    def max_request_bytes(self) -> int:
+        try:
+            return max(16_384, min(10_000_000, int(get("MAX_REQUEST_BYTES", "2000000"))))
+        except ValueError:
+            return 2_000_000
 
     @property
     def api_version(self) -> str:

@@ -59,8 +59,8 @@ def verify_password(password: str, stored: str) -> bool:
 
 def create_access_token(user_id: str) -> str:
     secret = settings.auth_secret
-    if not secret:
-        raise RuntimeError("AUTH_SECRET is not configured")
+    if not settings.auth_enabled:
+        raise RuntimeError("AUTH_SECRET is not configured or is too short")
     now = int(time.time())
     payload = {
         "sub": user_id,
@@ -74,7 +74,7 @@ def create_access_token(user_id: str) -> str:
 
 def decode_access_token(token: str) -> Optional[dict]:
     secret = settings.auth_secret
-    if not secret or not token or "." not in token:
+    if not settings.auth_enabled or not token or "." not in token:
         return None
     encoded, provided_signature = token.rsplit(".", 1)
     expected = hmac.new(secret.encode("utf-8"), encoded.encode("ascii"), hashlib.sha256).digest()

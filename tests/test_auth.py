@@ -80,3 +80,28 @@ def test_auth_config_flag_matches_environment(client):
     config = client.get("/api/config").json()
     assert config["features"]["authentication"] is True
     assert config["features"]["auth_token_ttl_hours"] >= 1
+
+def test_other_accounts_cannot_replan_owned_trip(client, coorg_payload):
+    owner, _ = _register(client)
+    outsider, _ = _register(client)
+    trip = client.post(
+        "/api/itineraries/generate",
+        json=coorg_payload,
+        headers=_headers(owner["token"]),
+    ).json()
+    payload = {"additional_requirements": "Make day two indoor."}
+
+    assert client.post(f"/api/itineraries/{trip['id']}/replan", json=payload).status_code == 404
+    assert client.post(
+        f"/api/itineraries/{trip['id']}/replan",
+        json=payload,
+        headers=_headers(outsider["token"]),
+    ).status_code == 404
+
+    revised = client.post(
+        f"/api/itineraries/{trip['id']}/replan",
+        json=payload,
+        headers=_headers(owner["token"]),
+    )
+    assert revised.status_code == 200
+    assert revised.json()["user_id"] == owner["user"]["id"]

@@ -1,10 +1,13 @@
 # API Documentation
 
-Base URL (this machine): `http://127.0.0.1:8010/api`
-Interactive Swagger UI: `http://127.0.0.1:8010/docs`
-Standard port in Docker Compose: `http://localhost:8000/api`
+Base URL: `http://127.0.0.1:8000/api`
+Interactive Swagger UI: `http://127.0.0.1:8000/docs`
+Production-style Docker frontend: `http://localhost:8080/api`
 
-All request/response bodies are JSON. No authentication is required for public endpoints; n8n callback endpoints require `X-Internal-Token`.
+All request/response bodies are JSON. Anonymous access works when no token is
+supplied. A valid `Authorization: Bearer <token>` scopes trips to that account.
+A supplied but invalid/expired token returns `401`. n8n callback endpoints require
+`X-Internal-Token`. Account endpoints return `503` unless `AUTH_SECRET` is set.
 
 ---
 
@@ -13,7 +16,7 @@ All request/response bodies are JSON. No authentication is required for public e
 ### `GET /health`
 Returns service status.
 ```json
-{"status": "ok", "version": "1.0.0", "database": "..."}
+{"status": "ok", "version": "2.0.0", "database": "sqlite", "mode": "..."}
 ```
 
 ### `GET /config`
@@ -26,6 +29,23 @@ Returns feature flags only — **never secrets**.
   "backend": {"name": "AI Travel Itinerary API", "version": "1.0.0", "database": "..."}
 }
 ```
+
+### `POST /auth/register`
+Body: `{"name": "...", "email": "...", "password": "..."}`.
+Returns `{"token": "...", "user": {...}}`. `503` when accounts are disabled,
+`409` for a duplicate email.
+
+### `POST /auth/login`
+Body: `{"email": "...", "password": "..."}`. Returns a bearer token and public
+profile. Wrong credentials return `401`.
+
+### `GET /auth/me`
+Requires `Authorization: Bearer <token>`; returns the public account profile.
+
+### `POST /recommendations`
+Body: `{"destination": "Coorg (Kodagu)", "interests": ["Nature"], "duration_days": 3, "budget_inr": 30000, "travellers": 2, "travel_type": "Friends", "limit": 6, "include_weather": false}`.
+Returns ranked recommendations with `score`, component scores and reasons. The
+engine is a content-based TF-IDF ranker, not collaborative filtering.
 
 ### `POST /itineraries/generate`
 Generates and persists an itinerary.
@@ -89,6 +109,16 @@ Returns one trip or `404`.
 
 ### `POST /itineraries/{trip_id}/save`
 Toggles the saved flag. Response: `{"saved": true}`; `404` if missing.
+
+### `POST /itineraries/{trip_id}/optimize-route`
+Reorders coordinate-bearing stops with a nearest-neighbour heuristic and updates
+the route estimate. Returns `{"trip": {...}, "route": {...}}`; `422` when fewer
+than two mapped stops exist.
+
+### `POST /itineraries/{trip_id}/replan`
+Body: `{"additional_requirements": "...", "budget_inr": 30000, "duration_days": 4, "interests": ["Food"]}`.
+All fields are optional. Creates and returns a **new** itinerary, preserving the
+original, and records `itinerary.replanned_from`.
 
 ### `GET /itineraries/{trip_id}/pdf`
 Streams a ReportLab PDF with itinerary, budget table and disclaimer (`application/pdf`).

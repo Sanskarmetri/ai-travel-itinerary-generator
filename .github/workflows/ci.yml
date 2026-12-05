@@ -48,3 +48,13 @@ jobs:
         run: npm ci
       - name: Build production bundle
         run: npm run build
+
+  configuration:
+    name: Deployment configuration
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate Docker Compose files
+        run: |
+          docker compose -f docker-compose.yml config >/dev/null
+          docker compose -f docker-compose.prod.yml config >/dev/null

@@ -45,7 +45,32 @@ The backend data volume is `backend_data:/app/data`. The service is intentionall
 bound to localhost by docker-compose defaults; do not publish n8n on a public
 interface without TLS, authentication and a reverse proxy.
 
-## 3. Environment variables
+## 3. Production-style local stack
+
+The development compose file mounts source code and runs Vite. The production-style
+stack builds two immutable images and serves the React bundle through nginx, which
+also proxies `/api` to the backend:
+
+```bash
+cp .env.example backend/.env
+docker compose -f docker-compose.prod.yml up --build
+```
+
+Open <http://localhost:8080>. The frontend image is built with an empty
+`VITE_API_BASE_URL`, so browser requests stay same-origin and nginx proxies them.
+The backend image runs as a non-root user and is published only on loopback.
+The n8n service is behind the `automation` profile:
+
+```bash
+docker compose -f docker-compose.prod.yml --profile automation up -d
+```
+
+This is still a single-host SQLite deployment. Do not run multiple backend
+replicas against one SQLite file. Before horizontal scaling, migrate persistence
+to PostgreSQL, move rate-limit/upload state to shared storage, and terminate TLS
+at a managed reverse proxy.
+
+## 4. Environment variables
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
@@ -54,10 +79,11 @@ interface without TLS, authentication and a reverse proxy.
 | `GOOGLE_PLACES_API_KEY` | empty | Enables Places enrichment |
 | `N8N_WEBHOOK_URL` | empty | Preferred generation pipeline |
 | `INTERNAL_API_TOKEN` | empty | Shared n8n → backend callback secret; fail-closed |
-| `AUTH_SECRET` | empty | Enables account registration/login; fail-closed |
+| `AUTH_SECRET` | empty | Enables account registration/login when at least 16 characters; fail-closed |
 | `AUTH_TOKEN_TTL_HOURS` | `168` | Access-token lifetime, clamped to 1–720 hours |
 | `DATABASE_PATH` | `backend/data/travel.db` | SQLite file |
 | `CORS_ORIGINS` | localhost Vite origins | Comma-separated allowlist |
+| `MAX_REQUEST_BYTES` | `2000000` | Maximum accepted request body size |
 | `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASSWORD`, `EMAIL_FROM` | empty | Optional PDF email delivery |
 
 Generate the two shared secrets independently:
@@ -70,7 +96,7 @@ openssl rand -hex 32   # AUTH_SECRET
 Empty secrets disable the associated feature rather than enabling an insecure
 default. The browser never receives either secret.
 
-## 4. Authentication model
+## 5. Authentication model
 
 - Accounts are optional. Anonymous planning still works exactly as before.
 - Passwords are hashed with PBKDF2-HMAC-SHA256, 260,000 iterations and a per-user
@@ -92,7 +118,7 @@ deletion UI or OAuth provider in this version. Those are explicit future work,
 not hidden claims. For a multi-node production deployment, replace SQLite with
 PostgreSQL and move token/rate-limit state to shared infrastructure.
 
-## 5. n8n security
+## 6. n8n security
 
 - Keep n8n private. Use localhost or an authenticated reverse proxy.
 - Set `INTERNAL_API_TOKEN` identically in n8n and the backend.
@@ -103,7 +129,7 @@ PostgreSQL and move token/rate-limit state to shared infrastructure.
 - Import either the compatibility workflow or the modular exports in
   [`n8n/workflows`](../n8n/workflows/README.md).
 
-## 6. Data, backups and migrations
+## 7. Data, backups and migrations
 
 The schema is applied idempotently at startup. Existing databases receive an
 additive `user_id` migration and the new indexes; existing rows are preserved.
@@ -118,14 +144,16 @@ sqlite3 backend/data/travel.db ".backup 'backend/data/travel-$(date +%F).db'"
 Do not commit database files, WAL files, `.env` files or logs. They are ignored by
 `.gitignore`.
 
-## 7. Security headers and CORS
+## 8. Security headers and CORS
 
 FastAPI adds `X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`,
-`Permissions-Policy` and `Cache-Control: no-store`. CORS is restricted to the
-configured origins and allows only the headers the app uses. Production should
-terminate TLS at a reverse proxy and set an HSTS header there.
+`Permissions-Policy` and `Cache-Control: no-store`, and rejects bodies larger than
+`MAX_REQUEST_BYTES`. CORS is restricted to the configured origins and allows only
+the headers the app uses. The nginx image adds the same static headers and limits
+client bodies to 2 MB. Production should terminate TLS at a reverse proxy and set
+an HSTS header there.
 
-## 8. CI/CD
+## 9. CI/CD
 
 `.github/workflows/ci.yml` runs:
 
@@ -136,7 +164,7 @@ The workflow requires no production secrets. It does not deploy automatically;
 add a protected deployment job separate from the test workflow when a hosting
 target and credentials are actually available.
 
-## 9. Verification checklist
+## 10. Verification checklist
 
 ```bash
 # Backend
