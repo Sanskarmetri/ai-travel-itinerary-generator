@@ -1,0 +1,122 @@
+{
+  "name": "AI Travel Companion 2.0 · 04 Recommendations",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "v2_rec_trigger",
+      "name": "Recommendation Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nreturn [{ json: { request: r.request || r, weather: r.weather || {}, limit: Number(r.limit || 6) } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_rec_prepare",
+      "name": "Build Recommendation Payload",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/recommendations' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}"
+      },
+      "id": "v2_rec_api",
+      "name": "Call Recommendation API",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: $json }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_rec_return",
+      "name": "Return Recommendations",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        780,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Recommendation Input": {
+      "main": [
+        [
+          {
+            "node": "Build Recommendation Payload",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Recommendation Payload": {
+      "main": [
+        [
+          {
+            "node": "Call Recommendation API",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call Recommendation API": {
+      "main": [
+        [
+          {
+            "node": "Return Recommendations",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "recommendations"
+  ]
+}

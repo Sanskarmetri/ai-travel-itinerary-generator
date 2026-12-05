@@ -1,0 +1,192 @@
+{
+  "name": "AI Travel Companion 2.0 · 03 Itinerary Generation",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "v2_gen_trigger",
+      "name": "Generation Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst prompt = `Create a ${r.duration_days}-day itinerary for ${r.destination} from ${r.starting_location}. Budget INR ${r.budget_inr} for ${r.travellers} traveller(s). Interests: ${(r.interests || []).join(', ')}. Transportation: ${r.transportation}. Accommodation: ${r.accommodation}. Additional requirements: ${r.additional_requirements || 'none'}. Return JSON only.`;\nreturn [{ json: { ...r, prompt } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_gen_prompt",
+      "name": "Build Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://generativelanguage.googleapis.com/v1beta/models/' + ($env.GEMINI_MODEL || 'gemini-2.0-flash') + ':generateContent' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "x-goog-api-key",
+              "value": "={{ $env.GEMINI_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ contents: [{ role: 'user', parts: [{ text: $json.prompt }] }], generationConfig: { temperature: 0.65, maxOutputTokens: 8192, responseMimeType: 'application/json' } }) }}"
+      },
+      "id": "v2_gen_gemini",
+      "name": "Gemini Generate",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        500,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v2_gen_if-cond",
+              "leftValue": "={{ Boolean($json.candidates?.[0]?.content?.parts?.[0]?.text) }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "v2_gen_if",
+      "name": "Gemini Responded?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        760,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const raw = $json.candidates?.[0]?.content?.parts?.[0]?.text;\nif (!raw) throw new Error('Gemini returned no text');\nconst text = raw.replace(/^```json\\s*/i, '').replace(/```\\s*$/, '').trim();\nconst itinerary = JSON.parse(text);\nreturn [{ json: { itinerary, ai_source: 'gemini', mode: 'gemini' } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_gen_parse",
+      "name": "Parse Itinerary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        180
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "return [{ json: { error: 'Gemini unavailable or not configured', raw: $json } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_gen_fail",
+      "name": "Generation Failed",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1020,
+        420
+      ]
+    }
+  ],
+  "connections": {
+    "Generation Input": {
+      "main": [
+        [
+          {
+            "node": "Build Prompt",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Prompt": {
+      "main": [
+        [
+          {
+            "node": "Gemini Generate",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Generate": {
+      "main": [
+        [
+          {
+            "node": "Gemini Responded?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Gemini Responded?": {
+      "main": [
+        [
+          {
+            "node": "Parse Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Generation Failed",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "generation"
+  ]
+}

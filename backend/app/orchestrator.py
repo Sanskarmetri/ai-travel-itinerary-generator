@@ -137,7 +137,7 @@ def _n8n_generate(payload: dict, request_id: str) -> tuple[dict | None, dict, li
         return None, weather_data, places_data, warnings, "", "", {}
 
 
-def generate(payload: dict) -> dict:
+def generate(payload: dict, user_id: str | None = None) -> dict:
     request_id = database.save_request(payload, payload.get("request_id"))
     warnings: list[str] = []
     weather_data = weather_api.get_weather(payload["destination"], int(payload["duration_days"]), str(payload.get("travel_start_date")))
@@ -231,6 +231,7 @@ def generate(payload: dict) -> dict:
     record = {
         "id": (callback_row["id"] if callback_row else incoming_id) or database.new_id("it"),
         "request_id": request_id,
+        "user_id": user_id or (callback_row or {}).get("user_id"),
         "destination": itinerary["destination"],
         "starting_location": payload["starting_location"],
         "duration_days": payload["duration_days"],

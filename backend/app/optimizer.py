@@ -11,10 +11,58 @@ def _num(value: Any) -> float:
         return 0.0
 
 
+CATEGORY_LABELS = {
+    "transport": "Transport",
+    "accommodation": "Stay",
+    "food": "Food",
+    "activities": "Activities",
+    "miscellaneous": "Miscellaneous",
+}
+
+
 def _recompute_total(breakdown: dict) -> int:
     total = sum(_num(breakdown.get(k)) for k in ("transport", "accommodation", "food", "activities", "miscellaneous"))
     breakdown["total"] = int(round(total))
     return breakdown["total"]
+
+
+def _budget_insights(itinerary: dict, request: dict) -> dict:
+    """Derive transparent per-person, per-day and category-percentage metrics.
+
+    These are arithmetic over the existing estimate. They are not live prices
+    and must not be presented as booking quotes.
+    """
+    breakdown = itinerary.get("budget_breakdown") or {}
+    total = _num(breakdown.get("total"))
+    budget = _num(request.get("budget_inr"))
+    travellers = max(1, int(_num(request.get("travellers")) or 1))
+    days = max(1, int(_num(request.get("duration_days")) or 1))
+    categories = []
+    for key, label in CATEGORY_LABELS.items():
+        value = _num(breakdown.get(key))
+        categories.append({
+            "key": key,
+            "label": label,
+            "amount": int(round(value)),
+            "percent": round((value / total) * 100, 1) if total else 0.0,
+        })
+    insights = {
+        "currency": "INR",
+        "total": int(round(total)),
+        "per_person": int(round(total / travellers)),
+        "per_day": int(round(total / days)),
+        "per_person_per_day": int(round(total / (travellers * days))),
+        "stated_budget": int(round(budget)),
+        "budget_per_person": int(round(budget / travellers)),
+        "headroom": int(round(budget - total)),
+        "categories": categories,
+        "note": (
+            "Arithmetic over the itinerary estimate. Per-person and per-day values "
+            "are for planning only, not confirmed prices or availability."
+        ),
+    }
+    itinerary["budget_insights"] = insights
+    return insights
 
 
 def optimize_budget(itinerary: dict, request: dict) -> dict:
@@ -51,6 +99,7 @@ def optimize_budget(itinerary: dict, request: dict) -> dict:
         itinerary["original_estimated_total"] = 0
         itinerary["optimizations"] = []
         itinerary["budget_verdict"] = verdict
+        _budget_insights(itinerary, request)
         return itinerary
 
     if original_total <= budget:
@@ -65,6 +114,7 @@ def optimize_budget(itinerary: dict, request: dict) -> dict:
         itinerary["original_estimated_total"] = original_total
         itinerary["optimizations"] = []
         itinerary["budget_verdict"] = verdict
+        _budget_insights(itinerary, request)
         return itinerary
 
     # Try legitimate reductions; transport is left intact because the traveller chose the mode.
@@ -131,4 +181,5 @@ def optimize_budget(itinerary: dict, request: dict) -> dict:
     for item in ["Free local viewpoints", "Budget homestay instead of a premium hotel", "Local thali / set meals instead of tourist restaurants"]:
         if item not in itinerary["alternative_activities"]:
             itinerary["alternative_activities"].append(item)
+    _budget_insights(itinerary, request)
     return itinerary

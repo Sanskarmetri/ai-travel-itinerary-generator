@@ -23,7 +23,7 @@ def send_itinerary(trip: dict, recipient: str) -> str:
     message.set_content(
         f"Hi,\n\nHere is your AI-generated itinerary for {destination}.\n\n"
         "All costs are estimates and no bookings have been made. Verify prices, weather and availability before travelling.\n\n"
-        "Safe travels,\nWanderly"
+        "Safe travels,\nWanderly · AI Travel Companion 2.0"
     )
     message.add_attachment(build_pdf(trip), maintype="application", subtype="pdf", filename=f"itinerary-{trip['id']}.pdf")
     if settings.smtp_port == 465:

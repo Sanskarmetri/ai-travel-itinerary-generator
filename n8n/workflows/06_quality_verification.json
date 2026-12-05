@@ -1,0 +1,55 @@
+{
+  "name": "AI Travel Companion 2.0 · 06 Quality Verification",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "v2_verify_trigger",
+      "name": "Verification Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst itinerary = r.itinerary || r;\nconst errors = [], warnings = [];\nfor (const key of ['destination','overview','daily_itinerary','budget_breakdown','travel_tips','packing_suggestions']) {\n  if (!itinerary[key]) errors.push(`${key} is missing`);\n}\nif (!Array.isArray(itinerary.daily_itinerary) || itinerary.daily_itinerary.length === 0) errors.push('daily_itinerary must be a non-empty array');\nfor (const day of itinerary.daily_itinerary || []) {\n  if (!Array.isArray(day.activities) || day.activities.length === 0) warnings.push(`Day ${day.day ?? '?'} has no activities`);\n  for (const activity of day.activities || []) {\n    if (!activity.place) warnings.push(`Day ${day.day ?? '?'} has an activity without a place`);\n    if (activity.latitude == null || activity.longitude == null) warnings.push(`Unmapped activity: ${activity.place || 'unknown'}`);\n  }\n}\nconst total = Number(itinerary.budget_breakdown?.total || 0);\nif (total <= 0) errors.push('budget total must be positive');\nreturn [{ json: { valid: errors.length === 0, errors, warnings: [...new Set(warnings)], data_quality: { weather: Boolean(r.weather), places: Array.isArray(r.places) && r.places.length > 0, route: Boolean(r.route), recommendations: Array.isArray(itinerary.recommendations) && itinerary.recommendations.length > 0 } } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_verify_check",
+      "name": "Verify Itinerary",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        300,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Verification Input": {
+      "main": [
+        [
+          {
+            "node": "Verify Itinerary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "verification"
+  ]
+}

@@ -64,6 +64,34 @@ class TripRequest(BaseModel):
         return self
 
 
+class RegisterRequest(BaseModel):
+    name: str = Field(min_length=2, max_length=80)
+    email: str = Field(min_length=5, max_length=200)
+    password: str = Field(min_length=8, max_length=128)
+
+    @field_validator("name", "email", mode="before")
+    @classmethod
+    def tidy_identity(cls, value):
+        return value.strip() if isinstance(value, str) else value
+
+    @field_validator("email")
+    @classmethod
+    def valid_email(cls, value):
+        if "@" not in value or "." not in value.split("@")[-1]:
+            raise ValueError("Invalid email address")
+        return value.lower()
+
+
+class LoginRequest(BaseModel):
+    email: str = Field(min_length=5, max_length=200)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("email")
+    @classmethod
+    def normalise_email(cls, value):
+        return value.strip().lower()
+
+
 class AssistantQuestion(BaseModel):
     question: str = Field(min_length=1, max_length=500)
 

@@ -119,6 +119,23 @@ class Settings:
         return [v for v in values if v in allowed] or ["attractions"]
 
     @property
+    def auth_secret(self) -> str:
+        # No insecure fallback. Auth endpoints fail closed until an operator
+        # sets a long random secret (for example: openssl rand -hex 32).
+        return get("AUTH_SECRET")
+
+    @property
+    def auth_token_ttl_hours(self) -> int:
+        try:
+            return max(1, min(720, int(get("AUTH_TOKEN_TTL_HOURS", "168"))))
+        except ValueError:
+            return 168
+
+    @property
+    def auth_enabled(self) -> bool:
+        return bool(self.auth_secret)
+
+    @property
     def cors_origins(self) -> list[str]:
         raw = get("CORS_ORIGINS", "http://localhost:5173,http://127.0.0.1:5173,http://localhost:5180,http://127.0.0.1:5180")
         values = [v.strip() for v in raw.split(",") if v.strip()]
@@ -177,7 +194,7 @@ class Settings:
             "gemini_model": self.gemini_model if self.gemini_api_key else None,
             "gemini_max_retries": self.gemini_max_retries if self.gemini_api_key else None,
             "places_categories": self.places_categories if self.google_places_key else [],
-            "backend": {"name": "AI Travel Itinerary API", "version": self.api_version, "database": "sqlite"},
+            "backend": {"name": "Wanderly AI Travel Companion 2.0 API", "version": self.api_version, "database": "sqlite"},
             "features": {
                 "structured_ai_validation": True,
                 "places_cache": bool(self.google_places_key),
@@ -186,7 +203,8 @@ class Settings:
                 "maps": True,
                 "map_provider": "OpenStreetMap tiles via Leaflet",
                 "route_estimates": "nearest-neighbour heuristic over Haversine distances",
-                "authentication": False,
+                "authentication": self.auth_enabled,
+                "auth_token_ttl_hours": self.auth_token_ttl_hours if self.auth_enabled else None,
             },
         }
 

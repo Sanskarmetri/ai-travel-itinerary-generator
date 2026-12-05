@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, Sparkles, Route, CalendarDays, Wallet, CloudSun, ShieldCheck, MapPin, Wand2 } from 'lucide-react'
+import { ArrowRight, Sparkles, Route, CalendarDays, Wallet, CloudSun, ShieldCheck, MapPin, Wand2, BrainCircuit, LayoutDashboard, MessageCircle, MapPinned } from 'lucide-react'
 import { destinations } from '../data/destinations.js'
 import { api } from '../api/client.js'
 import { Badge } from '../components/ui.jsx'
@@ -27,11 +27,11 @@ export default function Home() {
         <div className="pointer-events-none absolute -bottom-40 left-10 h-96 w-96 rounded-full bg-teal-300/20 blur-3xl" />
         <div className="relative grid items-center gap-12 lg:grid-cols-[1.15fr_.85fr]">
           <div className="animate-fadeUp">
-            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold tracking-wide backdrop-blur"><Sparkles size={14} /> AI TRAVEL PLANNER · POWERED BY n8n + GEMINI</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold tracking-wide backdrop-blur"><Sparkles size={14} /> AI TRAVEL COMPANION 2.0 · n8n + GEMINI</span>
             <h1 className="mt-7 text-4xl font-black leading-[1.08] tracking-tight sm:text-6xl">
-              Trips planned <span className="bg-gradient-to-r from-amber-200 to-coral bg-clip-text text-transparent">beautifully.</span><br />In minutes, not weeks.
+              Your whole trip,<br /><span className="bg-gradient-to-r from-amber-200 to-coral bg-clip-text text-transparent">one intelligent companion.</span>
             </h1>
-            <p className="mt-6 max-w-xl text-base leading-relaxed text-white/75 sm:text-lg">Tell Wanderly where you want to go and what you love. Our AI automation pipeline checks the weather, respects your budget, and builds a realistic day-by-day plan you can actually follow.</p>
+            <p className="mt-6 max-w-xl text-base leading-relaxed text-white/75 sm:text-lg">Plan, understand and improve every journey. Wanderly checks live weather, respects your budget, maps your route and explains every recommendation before you commit.</p>
             <form onSubmit={(e) => { e.preventDefault(); go() }} className="glass-strong mt-9 flex max-w-xl flex-col gap-3 rounded-3xl p-3 sm:flex-row">
               <div className="flex flex-1 items-center gap-3 px-3"><MapPin size={19} className="text-coral" /><input value={destination} onChange={(e) => setDestination(e.target.value)} placeholder="Where to? Try Coorg, Goa, Mysuru..." className="w-full bg-transparent py-2 text-sm text-white placeholder:text-white/50 focus:outline-none" list="hero-destinations" /><datalist id="hero-destinations">{destinations.map((d) => <option key={d.name} value={d.name} />)}</datalist></div>
               <button className="btn-coral whitespace-nowrap">Plan my trip <ArrowRight size={16} /></button>
@@ -41,6 +41,7 @@ export default function Home() {
               <Badge tone="slate">{config?.services?.weather ? 'Live weather enabled' : 'Weather unavailable'}</Badge>
               <span className="inline-flex items-center gap-1"><ShieldCheck size={14} /> Estimates clearly labelled, never invented facts</span>
             </div>
+            <Link to="/dashboard" className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-white/75 transition hover:text-white"><LayoutDashboard size={15} /> Open your travel dashboard <ArrowRight size={14} /></Link>
           </div>
           <div className="relative hidden lg:block">
             <div className="glass-strong animate-float rounded-[2rem] p-5">
@@ -77,6 +78,27 @@ export default function Home() {
               <p className="mt-1 text-sm text-white/70">{d.tag}</p>
               <span className="mt-6 inline-flex items-center gap-1 text-xs font-semibold">Plan this trip <ArrowRight size={13} /></span>
             </button>
+          ))}
+        </div>
+      </section>
+
+      <section className="rounded-[2rem] border border-slate-200/80 bg-white/70 p-6 shadow-glass backdrop-blur sm:p-10 dark:border-white/10 dark:bg-white/5">
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div><p className="text-xs font-bold uppercase tracking-[.2em] text-coral">NEW IN 2.0</p><h2 className="section-title mt-2">More than a generated list</h2><p className="muted mt-2 max-w-2xl">Every companion feature is backed by real application logic, with its limits stated in the interface.</p></div>
+          <Link to="/dashboard" className="btn-ghost">Explore dashboard <ArrowRight size={15} /></Link>
+        </div>
+        <div className="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          {[
+            [BrainCircuit, 'Explainable recommendations', 'A documented TF-IDF ranker returns component scores and reasons — not invented ratings.'],
+            [MapPinned, 'Interactive route map', 'Numbered stops, day colours and a heuristic order you can apply and save.'],
+            [LayoutDashboard, 'Travel dashboard', 'Live totals, budget health and feature coverage calculated from your own trips.'],
+            [MessageCircle, 'Context-aware assistant', 'Ask about budget, food, weather or timings using this itinerary as context.'],
+          ].map(([Icon, title, text]) => (
+            <div key={title} className="rounded-2xl bg-slate-50/80 p-5 dark:bg-white/5">
+              <span className="grid h-11 w-11 place-items-center rounded-2xl bg-ocean/10 text-ocean dark:bg-teal-500/10 dark:text-teal-300"><Icon size={20} /></span>
+              <h3 className="mt-4 text-sm font-bold">{title}</h3>
+              <p className="muted mt-2 text-xs">{text}</p>
+            </div>
           ))}
         </div>
       </section>

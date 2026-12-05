@@ -9,9 +9,20 @@ CREATE TABLE IF NOT EXISTS trip_requests (
     source      TEXT NOT NULL DEFAULT 'frontend'
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    id            TEXT PRIMARY KEY,
+    email         TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    name          TEXT NOT NULL,
+    password_hash TEXT NOT NULL,
+    created_at    TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE INDEX IF NOT EXISTS idx_users_email ON users(email);
+
 CREATE TABLE IF NOT EXISTS itineraries (
     id              TEXT PRIMARY KEY,
     request_id      TEXT NOT NULL REFERENCES trip_requests(id) ON DELETE CASCADE,
+    user_id         TEXT REFERENCES users(id) ON DELETE SET NULL,
     created_at      TEXT NOT NULL DEFAULT (datetime('now')),
     destination     TEXT NOT NULL,
     starting_location TEXT NOT NULL,
@@ -34,6 +45,7 @@ CREATE TABLE IF NOT EXISTS itineraries (
 CREATE INDEX IF NOT EXISTS idx_itineraries_created ON itineraries(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_itineraries_saved ON itineraries(saved);
 CREATE INDEX IF NOT EXISTS idx_itineraries_share ON itineraries(share_token);
+CREATE INDEX IF NOT EXISTS idx_itineraries_request ON itineraries(request_id);
 
 CREATE TABLE IF NOT EXISTS assistant_messages (
     id           INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -43,6 +55,8 @@ CREATE TABLE IF NOT EXISTS assistant_messages (
     created_at   TEXT NOT NULL DEFAULT (datetime('now'))
 );
 
+CREATE INDEX IF NOT EXISTS idx_assistant_messages_trip ON assistant_messages(itinerary_id, id);
+
 CREATE TABLE IF NOT EXISTS workflow_events (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     request_id  TEXT,
@@ -50,3 +64,6 @@ CREATE TABLE IF NOT EXISTS workflow_events (
     detail      TEXT,
     created_at  TEXT NOT NULL DEFAULT (datetime('now'))
 );
+
+CREATE INDEX IF NOT EXISTS idx_workflow_events_request ON workflow_events(request_id, id);
+CREATE INDEX IF NOT EXISTS idx_workflow_events_created ON workflow_events(created_at DESC);

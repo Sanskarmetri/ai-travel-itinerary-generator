@@ -6,16 +6,17 @@ import secrets
 from contextlib import asynccontextmanager
 from typing import Optional
 
-from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from pydantic import ValidationError
 
-from . import database, emailer, gemini, orchestrator, route_optimizer, weather as weather_api
+from . import auth, database, emailer, gemini, orchestrator, route_optimizer, weather as weather_api
 from .config import settings
 from .ml.recommender import recommend
-from .models import AssistantQuestion, EmailRequest, N8nSaveRequest, TripRequest, as_dict
+from .models import AssistantQuestion, EmailRequest, LoginRequest, N8nSaveRequest, RegisterRequest, TripRequest, as_dict
 from .pdf import build_pdf
 from .prompts import build_assistant_prompt
 from .schemas.itinerary import validate_itinerary_plan
@@ -56,6 +57,47 @@ async def security_headers(request: Request, call_next):
     return response
 
 
+bearer_scheme = HTTPBearer(auto_error=False)
+
+
+def optional_user(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
+) -> Optional[dict]:
+    """Resolve an optional Bearer token.
+
+    Anonymous access remains available for the local single-user demo. A token
+    that is present but invalid or expired is rejected instead of silently
+    downgrading to anonymous access.
+    """
+    if credentials is None:
+        return None
+    payload = auth.decode_access_token(credentials.credentials)
+    if not payload:
+        raise HTTPException(status_code=401, detail="Invalid or expired access token")
+    user = database.get_user(payload["sub"])
+    if not user:
+        raise HTTPException(status_code=401, detail="User no longer exists")
+    return user
+
+
+def require_user(user: Optional[dict] = Depends(optional_user)) -> dict:
+    if not user:
+        raise HTTPException(status_code=401, detail="Authentication required")
+    return user
+
+
+def accessible_trip(trip_id: str, user: Optional[dict]) -> dict:
+    """Load a trip and enforce ownership for account-owned itineraries."""
+    trip = database.get_trip(trip_id)
+    if not trip:
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    owner = trip.get("user_id")
+    if owner and (not user or user.get("id") != owner):
+        # Do not reveal whether another account owns this id.
+        raise HTTPException(status_code=404, detail="Itinerary not found")
+    return trip
+
+
 def require_internal_token(token: Optional[str]) -> None:
     """Fail closed for n8n callbacks. No default shared secret is accepted."""
     expected = settings.internal_api_token
@@ -93,6 +135,41 @@ def public_config():
     return settings.public_config()
 
 
+def _auth_response(user: dict) -> dict:
+    return {"token": auth.create_access_token(user["id"]), "user": auth.public_user(user)}
+
+
+@app.post("/api/auth/register")
+def register(body: RegisterRequest):
+    if not settings.auth_enabled:
+        raise HTTPException(status_code=503, detail="Authentication is not configured. Set AUTH_SECRET to enable accounts.")
+    if database.get_user_by_email(body.email):
+        raise HTTPException(status_code=409, detail="An account with this email already exists")
+    try:
+        user = database.create_user(body.email, body.name, auth.hash_password(body.password))
+    except Exception as exc:
+        # The UNIQUE constraint is the final race-condition guard.
+        if "UNIQUE" in str(exc).upper():
+            raise HTTPException(status_code=409, detail="An account with this email already exists") from exc
+        raise
+    return _auth_response(user)
+
+
+@app.post("/api/auth/login")
+def login(body: LoginRequest):
+    if not settings.auth_enabled:
+        raise HTTPException(status_code=503, detail="Authentication is not configured. Set AUTH_SECRET to enable accounts.")
+    user = database.get_user_by_email(body.email)
+    if not user or not auth.verify_password(body.password, user["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password")
+    return _auth_response(user)
+
+
+@app.get("/api/auth/me")
+def me(user: dict = Depends(require_user)):
+    return auth.public_user(user)
+
+
 @app.post("/api/recommendations")
 def recommendations(body: RecommendationRequest):
     """Standalone explainable recommendations.
@@ -110,12 +187,12 @@ def recommendations(body: RecommendationRequest):
 
 
 @app.post("/api/itineraries/generate")
-def generate(payload: TripRequest):
+def generate(payload: TripRequest, user: Optional[dict] = Depends(optional_user)):
     data = as_dict(payload)
     problems = validate_trip_context(data)
     if problems:
         raise HTTPException(status_code=422, detail={"message": "Trip validation failed", "errors": problems})
-    trip = orchestrator.generate(data)
+    trip = orchestrator.generate(data, user_id=(user or {}).get("id"))
     if data.get("email") and emailer.configured():
         try:
             emailer.send_itinerary(trip, data["email"])
@@ -129,20 +206,18 @@ def generate(payload: TripRequest):
 
 
 @app.get("/api/itineraries")
-def list_trips():
-    return database.list_trips()
+def list_trips(user: Optional[dict] = Depends(optional_user)):
+    return database.list_trips(user_id=(user or {}).get("id"))
 
 
 @app.get("/api/itineraries/{trip_id}")
-def get_trip(trip_id: str):
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
-    return trip
+def get_trip(trip_id: str, user: Optional[dict] = Depends(optional_user)):
+    return accessible_trip(trip_id, user)
 
 
 @app.post("/api/itineraries/{trip_id}/save")
-def toggle_saved(trip_id: str):
+def toggle_saved(trip_id: str, user: Optional[dict] = Depends(optional_user)):
+    accessible_trip(trip_id, user)
     saved = database.toggle_saved(trip_id)
     if saved is None:
         raise HTTPException(status_code=404, detail="Itinerary not found")
@@ -150,15 +225,13 @@ def toggle_saved(trip_id: str):
 
 
 @app.post("/api/itineraries/{trip_id}/optimize-route")
-def optimize_route(trip_id: str):
+def optimize_route(trip_id: str, user: Optional[dict] = Depends(optional_user)):
     """Apply the transparent nearest-neighbour route heuristic.
 
     This is a genuine deterministic reordering of coordinate-bearing stops.
     It does not claim live traffic or actual road routing.
     """
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
+    trip = accessible_trip(trip_id, user)
     itinerary = trip.get("itinerary") or {}
     request_payload = trip.get("request") or {}
     route_optimizer.apply_optimized_order(
@@ -185,10 +258,8 @@ def optimize_route(trip_id: str):
 
 
 @app.get("/api/itineraries/{trip_id}/pdf")
-def download_pdf(trip_id: str):
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
+def download_pdf(trip_id: str, user: Optional[dict] = Depends(optional_user)):
+    trip = accessible_trip(trip_id, user)
     return Response(
         content=build_pdf(trip),
         media_type="application/pdf",
@@ -197,10 +268,8 @@ def download_pdf(trip_id: str):
 
 
 @app.post("/api/itineraries/{trip_id}/email")
-def email_itinerary(trip_id: str, body: EmailRequest):
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
+def email_itinerary(trip_id: str, body: EmailRequest, user: Optional[dict] = Depends(optional_user)):
+    trip = accessible_trip(trip_id, user)
     try:
         return {"message": emailer.send_itinerary(trip, body.email)}
     except RuntimeError as exc:
@@ -210,10 +279,8 @@ def email_itinerary(trip_id: str, body: EmailRequest):
 
 
 @app.post("/api/itineraries/{trip_id}/share")
-def share(trip_id: str):
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
+def share(trip_id: str, user: Optional[dict] = Depends(optional_user)):
+    trip = accessible_trip(trip_id, user)
     token = trip.get("share_token") or secrets.token_urlsafe(10)
     database.set_share_token(trip_id, token)
     return {"share_token": token, "url": f"/shared/{token}"}
@@ -259,10 +326,8 @@ def local_assistant_answer(question: str, trip: dict) -> str:
 
 
 @app.post("/api/itineraries/{trip_id}/assistant")
-def ask_assistant(trip_id: str, body: AssistantQuestion):
-    trip = database.get_trip(trip_id)
-    if not trip:
-        raise HTTPException(status_code=404, detail="Itinerary not found")
+def ask_assistant(trip_id: str, body: AssistantQuestion, user: Optional[dict] = Depends(optional_user)):
+    trip = accessible_trip(trip_id, user)
     database.save_message(trip_id, "user", body.question)
     answer, source = None, "local_context"
     if settings.gemini_api_key:

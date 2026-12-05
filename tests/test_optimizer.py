@@ -43,3 +43,16 @@ def test_already_affordable_plan_is_not_changed(mysuru_payload):
     assert result["budget_verdict"]["fits_budget"] is True
     assert result["budget_breakdown"] == before
     assert result["optimizations"] == []
+
+
+def test_budget_insights_are_transparent_arithmetic(coorg_payload):
+    itinerary = optimize_budget(build_itinerary(coorg_payload), coorg_payload)
+    insights = itinerary["budget_insights"]
+    total = itinerary["budget_breakdown"]["total"]
+    assert insights["total"] == total
+    assert insights["per_person"] == round(total / coorg_payload["travellers"])
+    assert insights["per_day"] == round(total / coorg_payload["duration_days"])
+    assert insights["headroom"] == round(coorg_payload["budget_inr"] - total)
+    assert sum(item["amount"] for item in insights["categories"]) == total
+    assert all(0 <= item["percent"] <= 100 for item in insights["categories"])
+    assert "not confirmed" in insights["note"]

@@ -20,14 +20,51 @@ def connect() -> sqlite3.Connection:
     return conn
 
 
+def _ensure_column(conn: sqlite3.Connection, table: str, column: str, definition: str) -> None:
+    columns = {row["name"] for row in conn.execute(f"PRAGMA table_info({table})").fetchall()}
+    if column not in columns:
+        conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+
 def init_db() -> None:
     schema = (ROOT / "database" / "schema.sql").read_text()
     with WRITE_LOCK, connect() as conn:
+        conn.execute("PRAGMA journal_mode=WAL")
+        conn.execute("PRAGMA synchronous=NORMAL")
         conn.executescript(schema)
+        # Additive migration for databases created before accounts were added.
+        _ensure_column(conn, "itineraries", "user_id", "TEXT REFERENCES users(id) ON DELETE SET NULL")
+        conn.execute("CREATE INDEX IF NOT EXISTS idx_itineraries_user ON itineraries(user_id)")
 
 
 def new_id(prefix: str) -> str:
     return f"{prefix}_{uuid.uuid4().hex[:12]}"
+
+
+def create_user(email: str, name: str, password_hash: str) -> dict:
+    user_id = new_id("usr")
+    with WRITE_LOCK, connect() as conn:
+        conn.execute(
+            "INSERT INTO users (id, email, name, password_hash) VALUES (?, ?, ?, ?)",
+            (user_id, email.strip().lower(), name.strip(), password_hash),
+        )
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return dict(row)
+
+
+def get_user_by_email(email: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute(
+            "SELECT * FROM users WHERE email = ? COLLATE NOCASE",
+            (email.strip().lower(),),
+        ).fetchone()
+    return dict(row) if row else None
+
+
+def get_user(user_id: str) -> dict | None:
+    with connect() as conn:
+        row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    return dict(row) if row else None
 
 
 def save_request(payload: dict, request_id: str | None = None, source: str = "frontend") -> str:
@@ -44,17 +81,18 @@ def save_itinerary(record: dict) -> None:
     with WRITE_LOCK, connect() as conn:
         conn.execute(
             """INSERT OR REPLACE INTO itineraries (
-                id, request_id, destination, starting_location, duration_days, travellers,
+                id, request_id, user_id, destination, starting_location, duration_days, travellers,
                 budget_inr, estimated_total, fits_budget, mode, ai_source, saved, share_token,
                 itinerary, weather, places, data_quality, warnings
             ) VALUES (
-                :id, :request_id, :destination, :starting_location, :duration_days, :travellers,
+                :id, :request_id, :user_id, :destination, :starting_location, :duration_days, :travellers,
                 :budget_inr, :estimated_total, :fits_budget, :mode, :ai_source, :saved, :share_token,
                 :itinerary, :weather, :places, :data_quality, :warnings
             )""",
             {
                 "id": record["id"],
                 "request_id": record["request_id"],
+                "user_id": record.get("user_id"),
                 "destination": record["destination"],
                 "starting_location": record["starting_location"],
                 "duration_days": int(record["duration_days"]),
@@ -109,9 +147,20 @@ def get_trip_by_request(request_id: str) -> dict | None:
     return _decode(row)
 
 
-def list_trips(limit: int = 100) -> list[dict]:
+def list_trips(limit: int = 100, user_id: str | None = None) -> list[dict]:
     with connect() as conn:
-        rows = conn.execute("SELECT * FROM itineraries ORDER BY created_at DESC, rowid DESC LIMIT ?", (limit,)).fetchall()
+        if user_id:
+            rows = conn.execute(
+                "SELECT * FROM itineraries WHERE user_id = ? ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (user_id, limit),
+            ).fetchall()
+        else:
+            # Anonymous callers see only anonymous trips. Account-owned trips
+            # are never leaked through a missing Authorization header.
+            rows = conn.execute(
+                "SELECT * FROM itineraries WHERE user_id IS NULL ORDER BY created_at DESC, rowid DESC LIMIT ?",
+                (limit,),
+            ).fetchall()
     return [_decode(r) for r in rows]
 
 

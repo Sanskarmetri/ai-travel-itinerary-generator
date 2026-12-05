@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react'
+import { lazy, Suspense, useEffect, useState } from 'react'
 import { useLocation, useParams } from 'react-router-dom'
-import { ArrowLeft, Bookmark, Check, CloudSun, Compass, Download, ExternalLink, Lightbulb, Mail, MapPin, Share2, Sparkles, Wallet, CalendarDays, Users2, Backpack, UtensilsCrossed, Hotel, ListChecks } from 'lucide-react'
+import { ArrowLeft, Bookmark, Check, CloudSun, Compass, Download, ExternalLink, Lightbulb, Mail, MapPin, Share2, Sparkles, Wallet, CalendarDays, Users2, Backpack, UtensilsCrossed, Hotel, ListChecks, Route, BrainCircuit, MapPinned } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api } from '../api/client.js'
 import { inr, prettyDate, titleCase } from '../utils/format.js'
 import { Badge, Card, ErrorBox, Spinner } from '../components/ui.jsx'
 import StatusBanner from '../components/StatusBanner.jsx'
-import BudgetPanel from '../components/BudgetPanel.jsx'
+const BudgetPanel = lazy(() => import('../components/BudgetPanel.jsx'))
 import DayTimeline from '../components/DayTimeline.jsx'
 import AssistantPanel from '../components/AssistantPanel.jsx'
 import RecommendationPanel from '../components/RecommendationPanel.jsx'
-import MapPanel from '../components/MapPanel.jsx'
+
+const MapPanel = lazy(() => import('../components/MapPanel.jsx'))
 
 const tabs = ['Overview', 'Map', 'Day-wise', 'Budget', 'Tips', 'Assistant']
 
@@ -91,6 +92,29 @@ export default function Result() {
               <div className="rounded-2xl bg-slate-50 p-4 dark:bg-white/5"><p className="text-xs text-slate-500">Days planned</p><p className="text-lg font-bold">{it.daily_itinerary?.length || 0}</p></div>
               <div className="rounded-2xl bg-slate-50 p-4 dark:bg-white/5"><p className="text-xs text-slate-500">Est. cost / person</p><p className="text-lg font-bold">{inr((it.budget_breakdown?.total || 0) / Math.max(1, req.travellers))}</p></div>
             </div></Card>
+            <Card>
+              <div className="flex flex-wrap items-start justify-between gap-3">
+                <div><div className="flex items-center gap-2"><Route className="text-coral" size={18} /><h2 className="text-lg font-bold">Companion signals</h2></div><p className="muted mt-1 text-xs">What this plan can actually support, based on generated data.</p></div>
+                <button type="button" onClick={() => setTab('Map')} className="btn-ghost !px-3 !py-2 text-xs">Open map <MapPinned size={14} /></button>
+              </div>
+              <div className="mt-4 grid gap-3 sm:grid-cols-3">
+                <button type="button" onClick={() => setTab('Map')} className="rounded-2xl bg-slate-50 p-4 text-left transition hover:bg-slate-100 dark:bg-white/5 dark:hover:bg-white/10">
+                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Route</p>
+                  <p className="mt-1 text-lg font-black">{it.route?.available ? `${Number(it.route.total_distance_km || 0).toFixed(1)} km` : 'Not mapped'}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{it.route?.available ? `${Math.round(it.route.estimated_minutes || 0)} min heuristic · ${it.route.applied ? 'optimised' : 'preview'}` : it.route?.note || 'No coordinates available'}</p>
+                </button>
+                <div className="rounded-2xl bg-slate-50 p-4 dark:bg-white/5">
+                  <p className="flex items-center gap-1 text-[11px] uppercase tracking-wide text-slate-500"><BrainCircuit size={12} /> Recommendations</p>
+                  <p className="mt-1 text-lg font-black">{(it.recommendations || []).length}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{it.recommendation_model?.version || 'content-tfidf-v1'} · calculated matches</p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 p-4 dark:bg-white/5">
+                  <p className="text-[11px] uppercase tracking-wide text-slate-500">Data sources</p>
+                  <p className="mt-1 text-lg font-black">{weather.available ? 'Live weather' : 'Weather unavailable'}</p>
+                  <p className="mt-1 text-[11px] text-slate-400">{trip.places?.length ? `${trip.places.length} Places results` : 'Places not configured'} · {trip.mode} mode</p>
+                </div>
+              </div>
+            </Card>
             <Card><div className="flex items-center gap-2"><MapPin className="text-coral" size={18} /><h2 className="text-lg font-bold">Places to visit</h2></div><div className="mt-4 flex flex-wrap gap-2">{(it.places_to_visit || it.daily_itinerary?.flatMap((d) => d.activities?.map((a) => a.place)) || []).slice(0, 20).map((p, i) => <a key={`${p}-${i}`} href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${p}, ${it.destination}`)}`} target="_blank" rel="noreferrer" className="chip border-ocean/20 bg-ocean/5 text-ocean hover:bg-ocean/10 dark:text-teal-300"><ExternalLink size={11} /> {p}</a>)}</div></Card>
             <RecommendationPanel itinerary={it} />
             <Card><div className="flex items-center gap-2"><UtensilsCrossed className="text-coral" size={18} /><h2 className="text-lg font-bold">Food & stay suggestions</h2></div><div className="mt-4 grid gap-4 sm:grid-cols-2"><div><p className="label">Food recommendations</p><ul className="muted list-inside list-disc space-y-1">{(it.food_recommendations || []).map((f) => <li key={f}>{f}</li>)}</ul></div><div><p className="label">Accommodation</p><ul className="muted list-inside list-disc space-y-1">{(it.accommodation_suggestions || []).map((f) => <li key={f}>{f}</li>)}</ul></div></div><p className="mt-4 text-[11px] text-slate-400">Suggestions are AI-generated and are not verified availability or bookings.</p></Card>
@@ -103,9 +127,17 @@ export default function Result() {
         </div>
       )}
 
-      {tab === 'Map' && <MapPanel trip={trip} onOptimized={setTrip} />}
+      {tab === 'Map' && (
+        <Suspense fallback={<div className="grid place-items-center rounded-3xl border border-slate-200 py-24 dark:border-white/10"><Spinner /><p className="muted mt-4">Loading interactive map…</p></div>}>
+          <MapPanel trip={trip} onOptimized={setTrip} />
+        </Suspense>
+      )}
       {tab === 'Day-wise' && <DayTimeline days={it.daily_itinerary || []} destination={it.destination || req.destination} />}
-      {tab === 'Budget' && <BudgetPanel itinerary={it} budget={req.budget_inr} />}
+      {tab === 'Budget' && (
+        <Suspense fallback={<div className="grid place-items-center rounded-3xl border border-slate-200 py-24 dark:border-white/10"><Spinner /><p className="muted mt-4">Loading budget analysis…</p></div>}>
+          <BudgetPanel itinerary={it} budget={req.budget_inr} travellers={req.travellers} />
+        </Suspense>
+      )}
       {tab === 'Tips' && (
         <div className="grid gap-5 md:grid-cols-2">
           <Card><div className="flex items-center gap-2"><Lightbulb className="text-amber-500" size={18} /><h2 className="text-lg font-bold">Travel tips</h2></div><ul className="muted mt-4 list-inside list-disc space-y-2">{(it.travel_tips || []).map((t) => <li key={t}>{t}</li>)}</ul></Card>

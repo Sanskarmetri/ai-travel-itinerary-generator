@@ -23,6 +23,7 @@ os.environ["DATABASE_PATH"] = str(Path(tempfile.gettempdir()) / "wanderly_test.d
 # Keep the automated suite deterministic and independent of the live n8n demo.
 os.environ["N8N_WEBHOOK_URL"] = ""
 os.environ.setdefault("INTERNAL_API_TOKEN", "test-internal-token")
+os.environ.setdefault("AUTH_SECRET", "test-auth-secret-not-for-production")
 
 from app import database  # noqa: E402
 from app.main import app  # noqa: E402

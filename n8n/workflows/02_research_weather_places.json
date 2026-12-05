@@ -1,0 +1,202 @@
+{
+  "name": "AI Travel Companion 2.0 · 02 Research Weather & Places",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "v2_research_trigger",
+      "name": "Research Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst destination = r.destination || r.request?.destination;\nif (!destination) throw new Error('destination is required for research');\nreturn [{ json: { ...r, destination, query: destination } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_research_prepare",
+      "name": "Prepare Research",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://geocoding-api.open-meteo.com/v1/search?name=' + encodeURIComponent($json.query) + '&count=3&language=en&format=json&countryCode=IN' }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": false,
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "v2_research_geocode",
+      "name": "Geocode Destination",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        480,
+        300
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ 'https://api.open-meteo.com/v1/forecast?latitude=' + (($('Geocode Destination').first().json.results || [])[0]?.latitude || '') + '&longitude=' + (($('Geocode Destination').first().json.results || [])[0]?.longitude || '') + '&current=temperature_2m,relative_humidity_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&timezone=auto&forecast_days=' + Math.min(Number($('Research Input').first().json.duration_days || 3), 7) }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": false,
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "v2_research_weather",
+      "name": "Fetch Weather",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        200
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://places.googleapis.com/v1/places:searchText",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "X-Goog-Api-Key",
+              "value": "={{ $env.GOOGLE_PLACES_API_KEY }}"
+            },
+            {
+              "name": "X-Goog-FieldMask",
+              "value": "places.id,places.displayName,places.rating,places.userRatingCount,places.formattedAddress,places.location,places.types,places.regularOpeningHours.weekdayDescriptions,places.googleMapsUri"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ textQuery: 'tourist attractions in ' + $('Research Input').first().json.destination, maxResultCount: 8 }) }}"
+      },
+      "id": "v2_research_places",
+      "name": "Fetch Places",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        720,
+        420
+      ],
+      "onError": "continueRegularOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "const geo = $('Geocode Destination').first().json;\nconst weather = $('Fetch Weather').first().json;\nconst places = $('Fetch Places').first().json;\nconst first = (geo.results || [])[0] || {};\nconst weatherOK = Boolean(weather?.current);\nconst placesList = Array.isArray(places?.places) ? places.places : [];\nreturn [{ json: {\n  destination: $('Research Input').first().json.destination,\n  coordinates: first.latitude != null ? { latitude: first.latitude, longitude: first.longitude } : null,\n  weather: weatherOK ? weather : null,\n  weather_available: weatherOK,\n  places: placesList,\n  places_available: placesList.length > 0,\n  warnings: [\n    ...(geo.error ? ['Geocoding unavailable'] : []),\n    ...(weatherOK ? [] : ['Live weather unavailable']),\n    ...(placesList.length ? [] : ['Google Places unavailable or not configured']),\n  ],\n} }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_research_combine",
+      "name": "Combine Research",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Research Input": {
+      "main": [
+        [
+          {
+            "node": "Prepare Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Prepare Research": {
+      "main": [
+        [
+          {
+            "node": "Geocode Destination",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Geocode Destination": {
+      "main": [
+        [
+          {
+            "node": "Fetch Weather",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Fetch Places",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Weather": {
+      "main": [
+        [
+          {
+            "node": "Combine Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Places": {
+      "main": [
+        [
+          {
+            "node": "Combine Research",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "research"
+  ]
+}

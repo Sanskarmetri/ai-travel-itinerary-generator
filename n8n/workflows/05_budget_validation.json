@@ -1,0 +1,55 @@
+{
+  "name": "AI Travel Companion 2.0 · 05 Budget Validation",
+  "nodes": [
+    {
+      "parameters": {
+        "inputSource": "passthrough"
+      },
+      "id": "v2_budget_trigger",
+      "name": "Budget Input",
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const r = $input.first().json;\nconst itinerary = r.itinerary || r.plan || r;\nconst request = r.request || r;\nconst b = itinerary.budget_breakdown || {};\nconst cats = ['transport','accommodation','food','activities','miscellaneous'];\nconst total = Number(b.total ?? cats.reduce((s,k) => s + Number(b[k] || 0), 0));\nconst budget = Number(request.budget_inr || 0);\nconst travellers = Math.max(1, Number(request.travellers || 1));\nconst days = Math.max(1, Number(request.duration_days || 1));\nconst fits = total <= budget;\nconst categories = cats.map(k => ({ key: k, amount: Number(b[k] || 0), percent: total ? Number(((Number(b[k] || 0) / total) * 100).toFixed(1)) : 0 }));\nconst advice = fits ? [] : categories.filter(c => c.amount > 0).sort((a,b) => b.amount - a.amount).slice(0,3).map(c => `Reduce ${c.key} spending, currently ${c.percent}% of the estimate.`);\nreturn [{ json: { budget_verdict: { fits_budget: fits, stated_budget: budget, revised_total: total, headroom: Math.round(budget - total), message: fits ? 'Estimated total fits the stated budget.' : 'Estimated total exceeds the stated budget. This is not claimed to fit until costs are reduced.', recommendations: advice }, budget_insights: { total, per_person: Math.round(total / travellers), per_day: Math.round(total / days), per_person_per_day: Math.round(total / (travellers * days)), categories, note: 'Arithmetic over AI estimates. Not a booking quote.' } } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_budget_calc",
+      "name": "Calculate Budget",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        280,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Budget Input": {
+      "main": [
+        [
+          {
+            "node": "Calculate Budget",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "budget"
+  ]
+}

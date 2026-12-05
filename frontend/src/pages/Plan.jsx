@@ -1,9 +1,9 @@
-import { useEffect, useState } from 'react'
+import { useMemo, useEffect, useState } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { ArrowRight, CalendarDays, Check, Info, MapPin, Minus, Plus, Sparkles, Users, Wallet } from 'lucide-react'
 import { api } from '../api/client.js'
 import { destinations, interests, transportOptions, travelTypes, accommodations } from '../data/destinations.js'
-import { todayISO } from '../utils/format.js'
+import { inr, prettyDate, todayISO } from '../utils/format.js'
 import { ErrorBox } from '../components/ui.jsx'
 
 const defaultForm = {
@@ -21,6 +21,12 @@ const defaultForm = {
   send_email: false,
   email: '',
 }
+
+const plannerPresets = [
+  { label: 'Weekend in nature', destination: 'Coorg', days: 2, budget: 7000, interests: ['Nature', 'Food'], transport: 'Bike', stay: 'Mid-range' },
+  { label: 'Heritage & food', destination: 'Mysuru', days: 2, budget: 6000, interests: ['Historical Places', 'Food'], transport: 'Bus', stay: 'Budget' },
+  { label: 'Beach reset', destination: 'Goa', days: 4, budget: 18000, interests: ['Nature', 'Food'], transport: 'Train', stay: 'Mid-range' },
+]
 
 function Counter({ label, icon: Icon, value, onChange, min, max, suffix }) {
   return (
@@ -50,6 +56,25 @@ export default function Plan() {
 
   const set = (key, value) => setForm((f) => ({ ...f, [key]: value }))
   const toggleInterest = (id) => setForm((f) => ({ ...f, interests: f.interests.includes(id) ? f.interests.filter((i) => i !== id) : [...f.interests, id] }))
+  const applyPreset = (preset) => setForm((f) => ({
+    ...f,
+    destination: preset.destination,
+    duration_days: preset.days,
+    budget_inr: preset.budget,
+    interests: preset.interests,
+    transportation: preset.transport,
+    accommodation: preset.stay,
+  }))
+  const summary = useMemo(() => {
+    const budget = Number(form.budget_inr) || 0
+    const travellers = Math.max(1, Number(form.travellers) || 1)
+    const days = Math.max(1, Number(form.duration_days) || 1)
+    return {
+      perPerson: budget / travellers,
+      perDay: budget / days,
+      perPersonPerDay: budget / (travellers * days),
+    }
+  }, [form.budget_inr, form.travellers, form.duration_days])
 
   async function submit(e) {
     e.preventDefault()
@@ -122,7 +147,11 @@ export default function Plan() {
               <Counter label="Travel days" icon={CalendarDays} value={form.duration_days} onChange={(v) => set('duration_days', v)} min={1} max={15} suffix="days" />
               <Counter label="Travellers" icon={Users} value={form.travellers} onChange={(v) => set('travellers', v)} min={1} max={20} suffix="people" />
             </div>
-            <div className="mt-5 flex flex-wrap gap-2">{destinations.slice(0, 5).map((d) => <button type="button" key={d.name} onClick={() => set('destination', d.name)} className={`chip transition ${form.destination === d.name ? 'border-ocean bg-ocean text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-ocean dark:border-white/10 dark:bg-white/5 dark:text-slate-300'}`}>{d.emoji} {d.name}</button>)}</div>
+            <div className="mt-5">
+              <p className="label">Start from a thoughtful preset</p>
+              <div className="flex flex-wrap gap-2">{plannerPresets.map((preset) => <button type="button" key={preset.label} onClick={() => applyPreset(preset)} className="chip border-coral/20 bg-coral/5 text-coral transition hover:bg-coral/10">{preset.label}</button>)}</div>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">{destinations.slice(0, 5).map((d) => <button type="button" key={d.name} onClick={() => set('destination', d.name)} className={`chip transition ${form.destination === d.name ? 'border-ocean bg-ocean text-white' : 'border-slate-200 bg-white text-slate-600 hover:border-ocean dark:border-white/10 dark:bg-white/5 dark:text-slate-300'}`}>{d.emoji} {d.name}</button>)}</div>
           </section>
 
           <section className="card">
@@ -159,6 +188,26 @@ export default function Plan() {
             {form.send_email && <input type="email" className="input mt-3" placeholder="you@example.com" value={form.email} onChange={(e) => set('email', e.target.value)} />}
             <button type="submit" className="btn-primary mt-6 w-full !py-4 text-base">Generate my itinerary <ArrowRight size={17} /></button>
             <p className="mt-3 text-center text-[11px] text-slate-400">Uses n8n webhook → Gemini when configured, otherwise a clearly-labelled local fallback.</p>
+          </section>
+
+          <section className="card lg:sticky lg:top-24">
+            <div className="flex items-center justify-between gap-3"><h2 className="text-lg font-bold">Trip summary</h2><span className="chip border-teal-200 bg-teal-50 text-[10px] text-teal-700 dark:border-teal-500/30 dark:bg-teal-500/10 dark:text-teal-300">Live</span></div>
+            <div className="mt-4 rounded-2xl bg-gradient-to-br from-ocean to-teal-800 p-4 text-white">
+              <p className="text-[11px] uppercase tracking-wider text-white/60">{form.starting_location || 'From'} → {form.destination || 'Choose a destination'}</p>
+              <p className="mt-1 text-xl font-black">{prettyDate(form.travel_start_date)}</p>
+              <p className="mt-1 text-xs text-white/70">{form.duration_days} days · {form.travellers} traveller{Number(form.travellers) > 1 ? 's' : ''} · {form.travel_type}</p>
+            </div>
+            <div className="mt-3 grid grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/5"><p className="text-slate-500">Budget / person</p><p className="mt-1 font-bold">{inr(summary.perPerson)}</p></div>
+              <div className="rounded-xl bg-slate-50 p-3 dark:bg-white/5"><p className="text-slate-500">Budget / day</p><p className="mt-1 font-bold">{inr(summary.perDay)}</p></div>
+              <div className="col-span-2 rounded-xl bg-slate-50 p-3 dark:bg-white/5"><p className="text-slate-500">Per person / day</p><p className="mt-1 font-bold">{inr(summary.perPersonPerDay)}</p></div>
+            </div>
+            <div className="mt-4 space-y-2 text-xs">
+              <p className="flex items-center justify-between"><span className="text-slate-500">Interests selected</span><span className="font-semibold">{form.interests.length}</span></p>
+              <p className="flex items-center justify-between"><span className="text-slate-500">Transport</span><span className="font-semibold">{form.transportation}</span></p>
+              <p className="flex items-center justify-between"><span className="text-slate-500">Stay</span><span className="font-semibold">{form.accommodation}</span></p>
+            </div>
+            <p className="mt-3 text-[11px] text-slate-400">The final estimate is produced by the itinerary engine. This is your input budget, not a quote.</p>
           </section>
         </div>
       </form>

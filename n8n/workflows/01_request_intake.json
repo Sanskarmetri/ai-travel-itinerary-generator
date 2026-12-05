@@ -1,0 +1,155 @@
+{
+  "name": "AI Travel Companion 2.0 · 01 Request Intake",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travel-v2/intake",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "v2_intake_webhook",
+      "name": "Trip Request Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -760,
+        300
+      ],
+      "webhookId": "f4f1c72a-1d95-4c40-9a7b-5b1b9a30e801"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = ($input.first().json.body) || {};\nconst required = ['starting_location','destination','travel_start_date','duration_days','travellers','budget_inr','travel_type','transportation','interests','accommodation'];\nconst errors = required.filter(k => b[k] === undefined || b[k] === null || b[k] === '').map(k => `${k} is required`);\nif (!Array.isArray(b.interests) || b.interests.length === 0) errors.push('select at least one interest');\nif (Number(b.duration_days) < 1 || Number(b.duration_days) > 15) errors.push('duration_days must be 1-15');\nif (Number(b.travellers) < 1 || Number(b.travellers) > 20) errors.push('travellers must be 1-20');\nreturn [{ json: { valid: errors.length === 0, errors, request: b } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_intake_validate",
+      "name": "Validate Request",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -520,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "typeValidation": "loose",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "v2_intake_if-cond",
+              "leftValue": "={{ $json.valid }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "v2_intake_if",
+      "name": "Input Valid?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        -280,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: false, error: 'Trip validation failed', errors: $json.errors } }}",
+        "options": {
+          "responseCode": 422
+        }
+      },
+      "id": "v2_intake_reject",
+      "name": "Reject Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -40,
+        460
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, request: $json.request } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "v2_intake_accept",
+      "name": "Accept Request",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        -40,
+        180
+      ]
+    }
+  ],
+  "connections": {
+    "Trip Request Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Request": {
+      "main": [
+        [
+          {
+            "node": "Input Valid?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Input Valid?": {
+      "main": [
+        [
+          {
+            "node": "Accept Request",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reject Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "request"
+  ]
+}

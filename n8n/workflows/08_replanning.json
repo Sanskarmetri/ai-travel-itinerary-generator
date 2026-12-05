@@ -1,0 +1,188 @@
+{
+  "name": "AI Travel Companion 2.0 · 08 Replanning",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "travel-v2/replan",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "v2_replan_webhook",
+      "name": "Replan Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        -720,
+        300
+      ],
+      "webhookId": "a8d0f66b-4c2c-4a14-bd50-3d2f4a1b9c08"
+    },
+    {
+      "parameters": {
+        "jsCode": "const b = $input.first().json.body || {};\nif (!b.trip_id) throw new Error('trip_id is required');\nconst changes = b.changes && typeof b.changes === 'object' ? b.changes : {};\nreturn [{ json: { trip_id: b.trip_id, changes } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_replan_validate",
+      "name": "Validate Replan",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -480,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/itineraries/' + $json.trip_id }}",
+        "authentication": "none",
+        "sendHeaders": false,
+        "headerParameters": {
+          "parameters": []
+        },
+        "sendBody": false,
+        "options": {
+          "timeout": 30000
+        }
+      },
+      "id": "v2_replan_load",
+      "name": "Load Original Trip",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        -240,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const original = $json;\nconst changes = $('Validate Replan').first().json.changes;\nconst request = { ...(original.request || {}), ...changes };\nif (changes.additional_requirements) {\n  request.additional_requirements = `${original.request?.additional_requirements || ''} Replan request: ${changes.additional_requirements}`.trim();\n}\nreturn [{ json: { original_trip_id: original.id, request } }];",
+        "mode": "runOnceForAllItems"
+      },
+      "id": "v2_replan_merge",
+      "name": "Merge Changes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        0,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ ($env.BACKEND_API_URL || 'http://127.0.0.1:8000') + '/api/itineraries/generate' }}",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "options": {
+          "timeout": 30000
+        },
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json.request) }}"
+      },
+      "id": "v2_replan_generate",
+      "name": "Generate Revised Plan",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        260,
+        300
+      ]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { success: true, source_trip_id: $('Merge Changes').first().json.original_trip_id, revised_trip: $json } }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "v2_replan_respond",
+      "name": "Return Revised Plan",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [
+        520,
+        300
+      ]
+    }
+  ],
+  "connections": {
+    "Replan Webhook": {
+      "main": [
+        [
+          {
+            "node": "Validate Replan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate Replan": {
+      "main": [
+        [
+          {
+            "node": "Load Original Trip",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Original Trip": {
+      "main": [
+        [
+          {
+            "node": "Merge Changes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Merge Changes": {
+      "main": [
+        [
+          {
+            "node": "Generate Revised Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Revised Plan": {
+      "main": [
+        [
+          {
+            "node": "Return Revised Plan",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [
+    "travel-companion",
+    "02-modular",
+    "replanning"
+  ]
+}
